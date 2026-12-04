@@ -82,7 +82,7 @@ export function contoursBassins(communesRef) {
 export function creerCarte(conteneur, options) {
   const {
     ref, mode = 'complet', marges = () => ({ haut: 24, droite: 24, bas: 24, gauche: 24 }),
-    surBassin = () => {}, surStructure = () => {}, surFond = () => {}
+    surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}
   } = options;
   const apercu = mode === 'apercu';
   const bassinsGeo = contoursBassins(ref.communes);
@@ -98,6 +98,7 @@ export function creerCarte(conteneur, options) {
   fond.addEventListener('click', () => surFond());
   const geo = el('g', {}, svg);
   const etiquettes = el('g', { class: 'carte-etiquettes' }, svg);
+  const coucheGroupes = el('g', { class: 'carte-groupes' }, svg);
 
   // Décor : mer et départements voisins
   if (!apercu) {
@@ -186,9 +187,63 @@ export function creerCarte(conteneur, options) {
       const ouvrir = (e) => { e.stopPropagation(); surStructure(s.id); };
       g.addEventListener('click', ouvrir);
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(e); } });
-      pastilles.push({ s, g, anneau });
-      points.push({ x: pos[0], y: pos[1], maj: (sx, sy) => g.setAttribute('transform', `translate(${sx} ${sy})`) });
+      const p = { s, g, anneau, x: pos[0], y: pos[1], sx: 0, sy: 0, visible: true };
+      pastilles.push(p);
+      points.push({ x: pos[0], y: pos[1], maj: (sx, sy) => { p.sx = sx; p.sy = sy; g.setAttribute('transform', `translate(${sx} ${sy})`); } });
     }
+  }
+
+  // Regroupement des pastilles proches en une pastille chiffrée
+  const RAYON_GROUPE = 30;
+  let selectionCourante = null;
+  const groupesSvg = [];
+  function pastilleGroupe(i) {
+    if (groupesSvg[i]) return groupesSvg[i];
+    const g = el('g', { class: 'carte-groupe', tabindex: '0', role: 'button' }, coucheGroupes);
+    const rond = el('circle', { r: 16, fill: ACCENT, stroke: '#FFFFFF', 'stroke-width': 2.5 }, g);
+    const t = el('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'carte-groupe-nb' }, g);
+    const obj = { g, rond, t, membres: [] };
+    const ouvrir = (e) => { e.stopPropagation(); ouvrirGroupe(obj.membres); };
+    g.addEventListener('click', ouvrir);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(e); } });
+    groupesSvg[i] = obj;
+    return obj;
+  }
+  function regrouper() {
+    if (apercu) return;
+    const libres = pastilles.filter((p) => p.visible && p.s.id !== selectionCourante);
+    const groupes = [];
+    for (const p of libres) {
+      const gr = groupes.find((q) => Math.abs(q.cx - p.sx) < RAYON_GROUPE && Math.abs(q.cy - p.sy) < RAYON_GROUPE);
+      if (gr) { gr.m.push(p); gr.cx = (gr.cx * (gr.m.length - 1) + p.sx) / gr.m.length; gr.cy = (gr.cy * (gr.m.length - 1) + p.sy) / gr.m.length; } else groupes.push({ cx: p.sx, cy: p.sy, m: [p] });
+    }
+    let n = 0;
+    for (const gr of groupes) {
+      if (gr.m.length === 1) { gr.m[0].g.setAttribute('display', 'inline'); continue; }
+      for (const p of gr.m) p.g.setAttribute('display', 'none');
+      const o = pastilleGroupe(n++);
+      o.membres = gr.m.map((p) => p);
+      o.rond.setAttribute('r', gr.m.length >= 50 ? 21 : gr.m.length >= 10 ? 18 : 15);
+      o.t.textContent = String(gr.m.length);
+      o.g.setAttribute('aria-label', `${gr.m.length} structures regroupées : zoomer`);
+      o.g.setAttribute('transform', `translate(${gr.cx} ${gr.cy})`);
+      o.g.setAttribute('display', 'inline');
+    }
+    for (let i = n; i < groupesSvg.length; i++) groupesSvg[i].g.setAttribute('display', 'none');
+  }
+  function ouvrirGroupe(membres) {
+    const xs = membres.map((p) => p.x), ys = membres.map((p) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const w = conteneur.clientWidth || 600, h = conteneur.clientHeight || 400;
+    // Toutes au même endroit (ou presque) : on montre la liste au lieu de zoomer.
+    const kMax = vuePour(aude).k * 25; // à peu près l'échelle d'un quartier
+    // Trop serrées même au zoom maximal (ou zoom maximal déjà atteint) : on montre la liste.
+    if (Math.max(x1 - x0, y1 - y0) * kMax < RAYON_GROUPE * 1.5 || vue.k >= kMax * 0.95) { surGroupe(membres.map((p) => p.s.id)); return; }
+    const m = marges();
+    const lw = Math.max(40, w - m.gauche - m.droite - 60), lh = Math.max(40, h - m.haut - m.bas - 60);
+    const k = Math.min(kMax, lw / Math.max(x1 - x0, 1e-6), lh / Math.max(y1 - y0, 1e-6));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    animer({ k, tx: m.gauche + 30 + lw / 2 - cx * k, ty: m.haut + 30 + lh / 2 - cy * k });
   }
 
   // Vue (k = échelle, tx/ty = décalage) et zoom animé
@@ -200,6 +255,7 @@ export function creerCarte(conteneur, options) {
     vue = v;
     geo.setAttribute('transform', `translate(${v.tx} ${v.ty}) scale(${v.k})`);
     for (const p of points) p.maj(p.x * v.k + v.tx, p.y * v.k + v.ty);
+    regrouper();
   }
 
   function vuePour(geom) {
@@ -217,11 +273,7 @@ export function creerCarte(conteneur, options) {
     };
   }
 
-  function zoomer(code, anime = true) {
-    cible = code;
-    const geom = code && bassinsGeo.get(code) ? bassinsGeo.get(code) : aude;
-    const fin = vuePour(geom);
-    styleBassins();
+  function animer(fin, anime = true) {
     if (anim) cancelAnimationFrame(anim);
     const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!anime || reduit) { appliquer(fin); return; }
@@ -236,6 +288,13 @@ export function creerCarte(conteneur, options) {
     anim = requestAnimationFrame(pas);
   }
 
+  function zoomer(code, anime = true) {
+    cible = code;
+    const geom = code && bassinsGeo.get(code) ? bassinsGeo.get(code) : aude;
+    styleBassins();
+    animer(vuePour(geom), anime);
+  }
+
   function styleBassins() {
     for (const [code, p] of pathsBassins) {
       const actif = code === cible;
@@ -248,10 +307,14 @@ export function creerCarte(conteneur, options) {
   }
 
   function filtrer(typesMasques, selection) {
-    for (const { s, g, anneau } of pastilles) {
-      g.setAttribute('display', typesMasques.has(s.type_besoin) ? 'none' : 'inline');
-      anneau.setAttribute('display', s.id === selection ? 'inline' : 'none');
+    selectionCourante = selection;
+    for (const p of pastilles) {
+      p.visible = !typesMasques.has(p.s.type_besoin);
+      p.g.setAttribute('display', p.visible ? 'inline' : 'none');
+      p.anneau.setAttribute('display', p.s.id === selection ? 'inline' : 'none');
+      if (p.s.id === selection) etiquettes.appendChild(p.g);
     }
+    regrouper();
   }
 
   const obs = new ResizeObserver(() => zoomer(cible, false));

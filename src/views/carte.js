@@ -9,7 +9,7 @@ const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
 export function vueCarte(ref) {
   const idx = index(ref);
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
-  const etat = { bassin: null, selection: null, masques: new Set() };
+  const etat = { bassin: null, selection: null, groupe: null, masques: new Set() };
 
   const html = `
     <main class="contenu page-carte" id="contenu">
@@ -52,6 +52,9 @@ export function vueCarte(ref) {
     return etat.bassin ? idx.bassin.get(etat.bassin)?.nom_affiche : "Toute l'Aude";
   }
 
+  const ORIGINES = { annuaire: "Annuaire de l'administration (DILA)", 'data-inclusion': 'data·inclusion', finess: 'FINESS (ANS)', manuel: 'Saisie manuelle' };
+  const dateFr = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+
   function htmlFiche() {
     const s = ref.structures.find((x) => x.id === etat.selection);
     if (s) {
@@ -59,20 +62,44 @@ export function vueCarte(ref) {
       const ville = idx.nomCommune.get(s.commune_insee) || '';
       const b = idx.bassin.get(idx.bassinDeCommune.get(s.commune_insee));
       const champ = (v) => (v ? esc(v) : '[à venir]');
+      const coord = [
+        s.adresse ? `<span>${esc(s.adresse)}</span>` : '',
+        s.telephone_accueil ? `<a href="tel:${esc(s.telephone_accueil.replace(/\s/g, ''))}">${esc(s.telephone_accueil)}</a>` : '',
+        s.email_accueil ? `<a href="mailto:${esc(s.email_accueil)}">${esc(s.email_accueil)}</a>` : '',
+        s.site_web ? `<a href="${esc(s.site_web)}" target="_blank" rel="noopener">Site internet</a>` : '',
+        s.horaires ? `<span class="horaires">${esc(s.horaires)}</span>` : ''
+      ].filter(Boolean).join('');
+      const source = s.origine && s.origine !== 'manuel'
+        ? `Source : ${s.lien_origine ? `<a href="${esc(s.lien_origine)}" target="_blank" rel="noopener">${esc(ORIGINES[s.origine])}</a>` : esc(ORIGINES[s.origine])}${s.date_maj_origine ? `, mise à jour du ${esc(dateFr(s.date_maj_origine))}` : ''}. À vérifier avant d'orienter.`
+        : 'Saisie manuelle.';
       return `
         <span class="poignee" aria-hidden="true"></span>
         <div class="fiche-haut">
           <span class="badge" style="background:${t.color}">${esc(t.label)}</span>
           <button type="button" class="bouton-fermer" data-action="fermer" aria-label="Fermer la fiche">${icon('fermer', 16)}</button>
         </div>
-        <div><h2>${esc(s.nom)}</h2><span class="sous-titre">${esc(ville)}${b ? ` · ${esc(b.nom_affiche)}` : ''}</span></div>
+        <div><h2>${esc(s.nom)}</h2><span class="sous-titre">${s.categorie ? `${esc(s.categorie)} · ` : ''}${esc(ville)}${b ? ` · ${esc(b.nom_affiche)}` : ''}</span></div>
         <div class="rubrique"><strong>Ce qu'elle apporte</strong><span>${champ(s.apporte)}</span></div>
         <div class="rubrique rubrique-pour-qui"><strong>Pour qui</strong><span>${champ(s.pour_qui)}</span></div>
         <div class="rubrique"><strong>Comment orienter</strong><span>${champ(s.comment_orienter)}</span></div>
+        <div class="rubrique rubrique-contacts"><strong>Contacts d'accueil</strong>${coord || '<span>[à venir]</span>'}</div>
+        <p class="petite-note">${source}</p>
         <div class="fiche-actions">
           <a class="bouton" href="#/bientot/passerelles">Voir la fiche complète</a>
-          <a class="bouton bouton-secondaire bouton-contacts" href="#/bientot/passerelles">Contacts</a>
         </div>`;
+    }
+    if (etat.groupe) {
+      const liste = etat.groupe.map((id) => ref.structures.find((x) => x.id === id)).filter(Boolean);
+      return `
+        <span class="poignee" aria-hidden="true"></span>
+        <div class="fiche-haut">
+          <span class="sur-titre">Structures regroupées</span>
+          <button type="button" class="bouton-fermer" data-action="fermer" aria-label="Fermer la liste">${icon('fermer', 16)}</button>
+        </div>
+        <h2>${liste.length} structures</h2>
+        <ul class="liste-groupe">
+          ${liste.map((x) => `<li><button type="button" data-structure="${esc(x.id)}"><span class="rond" style="background:${TYPES[x.type_besoin].color}">${icon(x.type_besoin, 14)}</span><span>${esc(x.nom)}${x.categorie ? `<small>${esc(x.categorie)}</small>` : ''}</span></button></li>`).join('')}
+        </ul>`;
     }
     const c = chiffresBmo(ref, etat.bassin);
     const nbStruct = structuresVisibles().length;
@@ -107,13 +134,15 @@ export function vueCarte(ref) {
           ? { haut: filtres.offsetHeight + 30, droite: 16, bas: 70, gauche: 16 }
           : { haut: 28, droite: 28, bas: 28, gauche: 28 }),
         surBassin: (code) => choisirBassin(code),
-        surStructure: (id) => { etat.selection = id; maj(); },
-        surFond: () => { if (etat.selection) { etat.selection = null; maj(); } }
+        surStructure: (id) => { etat.selection = id; etat.groupe = null; maj(); },
+        surGroupe: (ids) => { etat.groupe = ids; etat.selection = null; maj(); },
+        surFond: () => { if (etat.selection || etat.groupe) { etat.selection = null; etat.groupe = null; maj(); } }
       });
 
       function choisirBassin(code) {
         etat.bassin = code || null;
         etat.selection = null;
+        etat.groupe = null;
         carte.zoomer(etat.bassin);
         maj();
       }
@@ -124,7 +153,7 @@ export function vueCarte(ref) {
         racine.querySelector('#encart-nom').textContent = nomZone();
         const n = structuresVisibles().length;
         racine.querySelector('#encart-nb').textContent = n ? `${nombre(n)} structure${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}` : 'Aucune structure enregistrée [à venir]';
-        fiche.classList.toggle('zone', !etat.selection);
+        fiche.classList.toggle('zone', !etat.selection && !etat.groupe);
         fiche.innerHTML = htmlFiche();
         carte.filtrer(etat.masques, etat.selection);
       }
@@ -140,9 +169,11 @@ export function vueCarte(ref) {
           if (sel && etat.masques.has(sel.type_besoin)) etat.selection = null;
           return maj();
         }
+        const st = e.target.closest('[data-structure]');
+        if (st) { etat.selection = st.dataset.structure; maj(); return; }
         const a = e.target.closest('[data-action]');
         if (!a) return;
-        if (a.dataset.action === 'fermer') { etat.selection = null; maj(); }
+        if (a.dataset.action === 'fermer') { if (etat.selection && etat.groupe) etat.selection = null; else { etat.selection = null; etat.groupe = null; } maj(); }
         if (a.dataset.action === 'toute-aude') choisirBassin(null);
       };
       racine.addEventListener('click', surClic);

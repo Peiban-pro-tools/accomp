@@ -107,6 +107,19 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .carte-mer { font-size: 15px; font-style: italic; fill: #4F6F82; pointer-events: none; }
 .carte-ville { font-size: 13px; font-weight: 600; fill: var(--texte); stroke: #FFFFFF; stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 .carte-pastille { cursor: pointer; }
+.carte-groupe { cursor: pointer; }
+.carte-groupe:focus, .carte-groupe:focus-visible { outline: none; }
+.carte-groupe:focus-visible circle { stroke: var(--texte); }
+.carte-groupe-nb { fill: #FFFFFF; font-size: 13px; font-weight: 700; pointer-events: none; }
+.rubrique-contacts { font-size: 14px; }
+.rubrique-contacts a, .rubrique-contacts span { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.rubrique-contacts a { color: var(--accent); font-weight: 500; }
+.rubrique-contacts .horaires { color: var(--texte-2); font-size: 13px; }
+.liste-groupe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.liste-groupe button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border: 1px solid var(--bordure); border-radius: 12px; background: #FFFFFF; font: inherit; font-size: 14px; color: var(--texte); cursor: pointer; }
+.liste-groupe button:hover { border-color: var(--accent); }
+.liste-groupe .rond { width: 28px; height: 28px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #FFFFFF; }
+.liste-groupe small { display: block; color: var(--texte-2); font-size: 12px; }
 .carte-pastille:focus, .carte-pastille:focus-visible { outline: none; }
 .carte-pastille:focus-visible circle:nth-child(2) { stroke: var(--texte); }
 .encart-zone { position: absolute; left: 16px; bottom: 16px; background: rgba(255, 255, 255, .94); border-radius: 12px; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, .08); }
@@ -178,7 +191,7 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
   .page-carte .poignee { display: block; width: 40px; height: 5px; border-radius: 3px; background: #D6D4CC; align-self: center; }
   .page-carte .fiche h2 { font-size: 20px; }
   .page-carte .fiche .bouton-fermer { width: 44px; height: 44px; border: 0; background: #F3F2EC; border-radius: 12px; }
-  .page-carte .fiche .rubrique-pour-qui, .page-carte .fiche .bouton-contacts { display: none; }
+  .page-carte .fiche .rubrique-pour-qui { display: none; }
   .page-carte .fiche .fiche-actions .bouton { flex: 1; height: 46px; font-size: 15px; }
 }
 @media (min-width: 761px) {
@@ -186,6 +199,11 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 }
 @media (max-width: 900px) and (min-width: 761px) {
   .fiche { max-width: none; flex-basis: 100%; }
+}
+/* Ordinateur : la carte et le panneau restent côte à côte, la carte rétrécit. */
+@media (min-width: 901px) {
+  .zone-carte { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 30%, 360px); }
+  .zone-carte .fiche { max-width: none; height: 640px; overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tuile, .carte-bassin { transition: none; }

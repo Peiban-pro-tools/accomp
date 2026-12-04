@@ -1,6 +1,6 @@
 // Écran 1 — Accueil : le menu sert à naviguer, l'accueil sert à agir.
 import { icon, TYPES } from '../lib/icons.js';
-import { esc, dateDuJour, index } from '../lib/outils.js';
+import { esc, dateDuJour, index, nombre } from '../lib/outils.js';
 import { creerCarte, SOURCE_CARTE } from '../lib/carte.js';
 
 const ACTIONS = [
@@ -23,7 +23,7 @@ export function vueAccueil(ref) {
   const idx = index(ref);
   const sigle = sigleDuJour(ref.sigles);
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
-  const recents = ref.structures.slice(0, 3);
+  const recents = ref.structures.filter((s) => s.origine === 'manuel').slice(0, 3);
 
   const html = `
     <main class="contenu" id="contenu">
@@ -80,7 +80,7 @@ export function vueAccueil(ref) {
                   const ville = idx.nomCommune.get(s.commune_insee) || '';
                   return `<div class="ajout"><span class="rond" style="background:${t ? t.color : '#999'}">${icon(s.type_besoin, 16)}</span><span>${esc(s.nom)}${ville ? ` — ${esc(ville)}` : ''}</span></div>`;
                 }).join('')
-              : '<p class="vide">Aucune structure enregistrée pour l\'instant [à venir].</p>'}
+              : `<p class="vide">Aucun ajout manuel pour l'instant. ${nombre(ref.structures.length)} structures importées des sources officielles.</p>`}
           </section>
         </div>
       </div>

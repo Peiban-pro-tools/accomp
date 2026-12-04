@@ -43,7 +43,7 @@ export async function chargerReference() {
     supabase.from('bassins').select('code, nom, nom_affiche, couleur, niveau').eq('niveau', 'bassin').order('code'),
     supabase.from('communes').select('code_insee, nom, bassin_code').range(0, 999),
     supabase.from('bmo').select('bassin_code, metier_code, projets, projets_saisonniers, metiers(libelle)').eq('annee', ANNEE_BMO).range(0, 1999),
-    supabase.from('structures').select('id, nom, type_besoin, commune_insee, lat, lng, apporte, pour_qui, comment_orienter, created_at').order('created_at', { ascending: false }).range(0, 1999),
+    supabase.from('structures').select('id, nom, type_besoin, categorie, commune_insee, adresse, lat, lng, apporte, pour_qui, comment_orienter, telephone_accueil, email_accueil, site_web, horaires, origine, lien_origine, date_maj_origine, created_at').order('created_at', { ascending: false }).range(0, 1999),
     supabase.from('sigles').select('sigle, developpe, definition').order('sigle').range(0, 1999)
   ]);
   cache = {
