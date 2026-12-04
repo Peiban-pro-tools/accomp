@@ -28,6 +28,14 @@ Scripts SQL dans `supabase/`, à lancer dans l'ordre dans l'éditeur SQL de Supa
 2. `02_bassins_communes.sql` : 4 bassins BMO et 433 communes (rattachement provisoire par intercommunalité).
 3. `03_bmo_2026.sql` : 159 métiers et 370 lignes de l'enquête BMO 2026 pour l'Aude (France Travail).
 4. `04_structures_import.sql` : 388 structures de l'Aude importées de trois sources ouvertes (Annuaire de l'administration de la DILA, data·inclusion, FINESS), avec les colonnes qui gardent leur origine. Peut être relancé : il met à jour les fiches importées sans toucher aux fiches saisies à la main.
+5. `05_logement_mobilite.sql` : type « hebergement », bailleurs sociaux, ADIL, intermédiation locative et mobilité.
+6. `06_logement_social.sql` : logement social par commune. Parc RPLS au 1er janvier 2025 (SDES, 148 communes, 19 270 logements) ; demandes en attente et attributions 2025 par typologie et par bailleur (demande-logement-social.gouv.fr, 19 communes, plus de 80 % du parc). Données dans `data/logement/`. Peut être relancé.
+
+### Mettre à jour le logement social (une fois par an)
+
+1. RPLS : télécharger « Données nationales : régions, départements, EPCI et communes – RPLS au 1er janvier AAAA » (statistiques.developpement-durable.gouv.fr, publié vers janvier), puis `python3 scripts/gen_06_logement_social.py --rpls FICHIER.xlsx`.
+2. Demandes et attributions : relever les mêmes communes sur https://www.demande-logement-social.gouv.fr/offres-par-commune et créer les CSV de la nouvelle année sur le modèle de `demande-logement-social-*-2025.csv` ; adapter les noms de fichiers et l'année en tête du générateur.
+3. `python3 scripts/gen_06_logement_social.py supabase/06_logement_social.sql`, puis coller le script dans l'éditeur SQL de Supabase.
 
 ### Mettre à jour les structures
 
