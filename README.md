@@ -33,12 +33,19 @@ Scripts SQL dans `supabase/`, à lancer dans l'ordre dans l'éditeur SQL de Supa
 7. `07_fiches_modifiables.sql` : colonnes `modifiee_main` (fiche corrigée depuis le site, jamais écrasée par un import), `fermee` (suppression douce : « n'existe plus », rétablissable) et `sans_accueil_physique` (dispositifs affichés dans le point « Sans accueil physique » en mer : FSL de l'Aude, Visale, Plateforme nationale pour le logement des réfugiés). À lancer avant toute nouvelle relance de 04 ou 05.
 
 Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominatives publiées par data·inclusion. Ce sont des données personnelles : elles restent dans la base protégée et **ne sont jamais dans ce dépôt public**. Le `04_structures_import.sql` du dépôt est généré avec `ACCOMP_COURRIELS=strict` (sans adresses nominatives) ; la version complète est générée sans cette variable dans `prive/` (ignoré par git) et collée directement dans Supabase.
+8. `08_loyers_prives.sql` : loyers du parc privé (carte des loyers 2025, ANIL) pour les 433 communes de l'Aude et 4 types de biens (appartement, T1-T2, T3 et plus, maison), avec la fourchette et le niveau de calcul (commune, maille ou EPCI). Mention obligatoire à l'affichage : « Estimations ANIL, à partir des données du Groupe SeLoger et de leboncoin ». Peut être relancé.
 
 ### Mettre à jour le logement social (une fois par an)
 
 1. RPLS : télécharger « Données nationales : régions, départements, EPCI et communes – RPLS au 1er janvier AAAA » (statistiques.developpement-durable.gouv.fr, publié vers janvier), puis `python3 scripts/gen_06_logement_social.py --rpls FICHIER.xlsx`.
 2. Demandes et attributions : relever les mêmes communes sur https://www.demande-logement-social.gouv.fr/offres-par-commune et créer les CSV de la nouvelle année sur le modèle de `demande-logement-social-*-2025.csv` ; adapter les noms de fichiers et l'année en tête du générateur.
 3. `python3 scripts/gen_06_logement_social.py supabase/06_logement_social.sql`, puis coller le script dans l'éditeur SQL de Supabase.
+
+### Mettre à jour les loyers du privé (une fois par an, nouvelle carte vers décembre)
+
+1. Télécharger les 4 fichiers de la carte des loyers sur data.gouv.fr (« Carte des loyers – Indicateurs de loyers d'annonce par commune »). Ils ont des noms en code : pour les reconnaître, compter les valeurs distinctes de `id_zone` et les comparer au nombre de mailles indiqué dans le guide d'utilisation.
+2. `python3 scripts/gen_08_loyers_prives.py --appartement A.json --t1t2 B.json --t3plus C.json --maison D.json` (adapter l'année et les surfaces de référence en tête du script si le guide les change).
+3. `python3 scripts/gen_08_loyers_prives.py supabase/08_loyers_prives.sql`, puis coller le script dans l'éditeur SQL de Supabase.
 
 ### Mettre à jour les structures
 
