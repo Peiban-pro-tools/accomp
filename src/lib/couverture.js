@@ -1,9 +1,9 @@
 // Ce que la base couvre (et ne couvre pas) pour chaque type de besoin.
-// À mettre à jour à chaque nouvel import. Dernière mise à jour : 4 décembre 2026.
+// À mettre à jour à chaque nouvel import. Dernière mise à jour : 4 décembre 2026 (import Sirene).
 export const COUVERTURE = {
   emploi: {
-    couvre: "Agences France Travail, Missions locales, Cap emploi, structures d'insertion par l'activité économique (chantiers d'insertion, entreprises d'insertion, ETTI), GEIQ, aide à la création d'entreprise, chambres consulaires.",
-    manque: "Agences d'intérim classiques et entreprises qui recrutent (import Sirene à venir, dans la page Prospection), groupements d'employeurs hors GEIQ, associations intermédiaires [à vérifier]."
+    couvre: "Agences France Travail, Missions locales, Cap emploi, structures d'insertion par l'activité économique (chantiers d'insertion, entreprises d'insertion, ETTI), GEIQ, aide à la création d'entreprise, chambres consulaires, agences d'intérim en activité (Sirene, sans contact). Les entreprises sont dans la page Prospection.",
+    manque: "Groupements d'employeurs hors GEIQ, associations intermédiaires [à vérifier], contacts des agences d'intérim."
   },
   formation: {
     couvre: 'GRETA, AFPA, centres d’information et d’orientation (CIO), points Information jeunesse.',
@@ -18,8 +18,8 @@ export const COUVERTURE = {
     manque: "Permanences d'associations (accès aux droits des étrangers, interprétariat), domiciliation administrative, services de santé (PASS, centres de santé) [à vérifier]."
   },
   mobilite: {
-    couvre: 'Plateformes de mobilité et location solidaire de véhicules repérées.',
-    manque: "Auto-écoles (import Sirene à venir), auto-écoles sociales, garages solidaires, transport à la demande, lauréat de l'appel à projets mobilité de France Travail."
+    couvre: 'Plateformes de mobilité et location solidaire de véhicules repérées, auto-écoles en activité (Sirene, sans contact).',
+    manque: "Contacts des auto-écoles, auto-écoles sociales, garages solidaires, transport à la demande, lauréat de l'appel à projets mobilité de France Travail."
   },
   hebergement: {
     couvre: 'CHRS, centres d’accueil, CADA, CPH, foyers de jeunes travailleurs, centres parentaux (fichier FINESS).',

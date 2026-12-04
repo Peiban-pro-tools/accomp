@@ -4,6 +4,7 @@ import { lireSession, surChangementSession, connexion, deconnexion, chargerRefer
 import { miseEnPage, initialiserMenu, basculerMenu } from './lib/mise-en-page.js';
 import { vueAccueil } from './views/accueil.js';
 import { vueCarte } from './views/carte.js';
+import { vueProspection } from './views/prospection.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
 
 const app = document.getElementById('app');
@@ -43,6 +44,7 @@ async function afficher() {
   let vue;
   if (chemin === 'accueil') { vue = vueAccueil(ref); titre('Accueil'); }
   else if (chemin === 'carte') { vue = vueCarte(ref); titre("Carte de l'emploi"); }
+  else if (chemin === 'prospection') { vue = vueProspection(ref); titre('Prospection'); }
   else if (chemin === 'plus') { vue = vuePlus(); titre('Plus'); }
   else if (chemin.startsWith('bientot/')) { vue = vueBientot(chemin.slice(8), q); titre('Bientôt disponible'); }
   else { location.hash = '#/accueil'; return; }

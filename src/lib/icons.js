@@ -26,6 +26,7 @@ const P = {
   logement: '<path d="M4 11l8-6 8 6v9H4zM10 20v-5h4v5"/>',
   droits: '<path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/>',
   mobilite: '<path d="M5 16V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9zM5 12h14M8 19v-3M16 19v-3"/>',
+  entreprise: '<path d="M3 21h18M5 21V5l8-2v18M13 9h6v12M8 8h2M8 12h2M8 16h2M16 13h1M16 17h1"/>',
   hebergement: '<path d="M3 19V7M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.01"/>'
 };
 

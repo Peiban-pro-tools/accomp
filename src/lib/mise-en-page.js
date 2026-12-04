@@ -6,7 +6,7 @@ export const ENTREES = [
   { route: 'carte', libelle: "Carte de l'emploi", court: 'Carte', icone: 'carte' },
   { route: 'bientot/passerelles', libelle: 'Passerelles', icone: 'passerelles' },
   { route: 'bientot/orientation', libelle: 'Orientation', icone: 'orientation' },
-  { route: 'bientot/prospection', libelle: 'Prospection', icone: 'prospection' },
+  { route: 'prospection', libelle: 'Prospection', icone: 'prospection' },
   { route: 'bientot/kit-employeur', libelle: 'Kit employeur', icone: 'kit' },
   { route: 'bientot/sigles', libelle: 'Lexique des sigles', icone: 'sigles' }
 ];

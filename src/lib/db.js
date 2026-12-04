@@ -112,3 +112,60 @@ export async function geocoder(adresse, codeInsee) {
     return null;
   }
 }
+
+// ---------------------------------------------------------------- Prospection : entreprises (base Sirene)
+
+let cacheNaf = null;
+// Nomenclature NAF (sections, divisions, sous-classes), chargée une fois.
+export async function chargerNaf() {
+  if (cacheNaf) return cacheNaf;
+  const res = await supabase.from('naf').select('code, niveau, libelle, parent').order('code').range(0, 1999);
+  const lignes = verifier(res, 'naf');
+  cacheNaf = {
+    sections: lignes.filter((l) => l.niveau === 'section'),
+    divisions: lignes.filter((l) => l.niveau === 'division'),
+    libelle: new Map(lignes.map((l) => [l.code, l.libelle]))
+  };
+  return cacheNaf;
+}
+
+const COLONNES_ENTREPRISE = 'siret, siren, nom, raison_sociale, naf, division, section, tranche_effectif, annee_effectif, employeur, lot, commune_insee, adresse, lat, lng, siege, ess, date_creation, date_maj_sirene';
+// Tranches d'effectif à partir de 10 et de 50 salariés (codes INSEE).
+export const TRANCHES_10 = ['11', '12', '21', '22', '31', '32', '41', '42', '51', '52', '53'];
+export const TRANCHES_50 = ['21', '22', '31', '32', '41', '42', '51', '52', '53'];
+export const MAX_ENTREPRISES = 6000;
+
+// Recherche d'entreprises. Le serveur renvoie 1 000 lignes au plus par appel : on lit par pages.
+// filtres : { communes: [codes INSEE] | null, section, division, taille: '' | '10' | '50', inconnus: bool, texte }
+export async function chercherEntreprises(f) {
+  const requete = (debut) => {
+    let q = supabase.from('entreprises').select(COLONNES_ENTREPRISE, debut === 0 ? { count: 'exact' } : undefined);
+    if (f.communes) q = q.in('commune_insee', f.communes);
+    if (f.division) q = q.eq('division', f.division);
+    else if (f.section) q = q.eq('section', f.section);
+    if (f.taille === '10') q = q.in('tranche_effectif', TRANCHES_10);
+    else if (f.taille === '50') q = q.in('tranche_effectif', TRANCHES_50);
+    else if (!f.inconnus) q = q.eq('lot', 1);
+    if (f.texte) {
+      const t = f.texte.replace(/[%_,()*]/g, ' ').trim();
+      if (t) q = q.or(`nom.ilike.%${t}%,raison_sociale.ilike.%${t}%`);
+    }
+    return q.order('lot').order('tranche_effectif', { ascending: false, nullsFirst: false }).order('nom').range(debut, debut + 999);
+  };
+  const premiere = await requete(0);
+  const lignes = [...verifier(premiere, 'entreprises')];
+  const total = premiere.count ?? lignes.length;
+  while (lignes.length < Math.min(total, MAX_ENTREPRISES)) {
+    const page = verifier(await requete(lignes.length), 'entreprises');
+    if (!page.length) break;
+    lignes.push(...page);
+  }
+  return { lignes: lignes.slice(0, MAX_ENTREPRISES), total };
+}
+
+// Nombre d'entreprises chargées, par lot (pour l'accueil de la page).
+export async function compterEntreprises() {
+  const [l1, l2] = await Promise.all([1, 2].map((lot) => supabase.from('entreprises').select('siret', { count: 'exact', head: true }).eq('lot', lot)));
+  if (l1.error) throw new Error(`Lecture impossible (entreprises) : ${l1.error.message}`);
+  return { lot1: l1.count ?? 0, lot2: l2.count ?? 0 };
+}

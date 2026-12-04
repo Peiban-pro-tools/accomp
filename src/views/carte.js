@@ -4,6 +4,7 @@ import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, sansAccueil, centreCommune } from '../lib/carte.js';
 import { modifierStructure, retirerStructure, retablirStructure, geocoder } from '../lib/db.js';
 import { COUVERTURE } from '../lib/couverture.js';
+import { installerPleinEcran } from '../lib/plein-ecran.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -11,7 +12,7 @@ const ORIGINES = {
   annuaire: "Annuaire de l'administration (DILA)", 'data-inclusion': 'data·inclusion', finess: 'FINESS (ANS)',
   recherche: 'Recherche sur sources officielles', sirene: 'Sirene (INSEE)', manuel: 'Saisie manuelle'
 };
-const dateFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const dateFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '');
 
 export function vueCarte(ref) {
   const idx = index(ref);
@@ -224,37 +225,10 @@ export function vueCarte(ref) {
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
       const page = racine.querySelector('.page-carte');
-      const enPleinEcran = () => page.classList.contains('plein-ecran');
+      // Échap ne fait pas perdre une saisie en cours.
+      const plein = installerPleinEcran(racine, page, filtres, () => etat.mode !== 'edition' && etat.mode !== 'retrait');
+      const enPleinEcran = plein.actif;
       let carte = null;
-
-      function pleinEcran(actif) {
-        page.classList.toggle('plein-ecran', actif);
-        filtres.classList.remove('ouverts');
-        racine.querySelector('[data-action="filtres"]').setAttribute('aria-expanded', 'false');
-        const b = racine.querySelector('.bouton-plein-ecran');
-        b.setAttribute('aria-pressed', String(actif));
-        b.setAttribute('aria-label', actif ? 'Quitter le plein écran' : 'Afficher la carte en plein écran');
-        b.title = actif ? 'Quitter le plein écran (Échap)' : 'Plein écran';
-        b.innerHTML = icon(actif ? 'reduire' : 'agrandir');
-      }
-      function basculerPleinEcran() {
-        if (!enPleinEcran()) {
-          pleinEcran(true);
-          // Vrai plein écran du navigateur quand il est disponible ; sinon la carte couvre la fenêtre.
-          if (page.requestFullscreen) page.requestFullscreen().catch(() => {});
-        } else {
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          pleinEcran(false);
-        }
-      }
-      const surChangementPleinEcran = () => { if (!document.fullscreenElement && enPleinEcran()) pleinEcran(false); };
-      const surTouche = (e) => {
-        if (e.key !== 'Escape' || !enPleinEcran() || document.fullscreenElement) return;
-        if (etat.mode === 'edition' || etat.mode === 'retrait') return;
-        pleinEcran(false);
-      };
-      document.addEventListener('fullscreenchange', surChangementPleinEcran);
-      document.addEventListener('keydown', surTouche);
 
       function construireCarte() {
         if (carte) carte.detruire();
@@ -399,7 +373,7 @@ export function vueCarte(ref) {
         if (action === 'retirer') return ouvrir({ mode: 'retrait' });
         if (action === 'voir-retirees') return ouvrir({ selection: null, liste: null, mode: 'retirees' });
         if (action === 'toute-aude') choisirBassin(null);
-        if (action === 'plein-ecran') basculerPleinEcran();
+        if (action === 'plein-ecran') plein.basculer();
         if (action === 'filtres') {
           const ouvert = filtres.classList.toggle('ouverts');
           a.setAttribute('aria-expanded', String(ouvert));
@@ -416,9 +390,7 @@ export function vueCarte(ref) {
       maj();
       return () => {
         racine.removeEventListener('click', surClic); racine.removeEventListener('submit', surEnvoi);
-        document.removeEventListener('fullscreenchange', surChangementPleinEcran);
-        document.removeEventListener('keydown', surTouche);
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        plein.detruire();
         carte.detruire();
       };
     }

@@ -39,6 +39,9 @@ Scripts SQL dans `supabase/`, à lancer dans l'ordre dans l'éditeur SQL de Supa
 7. `07_fiches_modifiables.sql` : colonnes `modifiee_main` (fiche corrigée depuis le site, jamais écrasée par un import), `fermee` (suppression douce : « n'existe plus », rétablissable) et `sans_accueil_physique` (dispositifs affichés dans le point « Sans accueil physique » en mer : FSL de l'Aude, Visale, Plateforme nationale pour le logement des réfugiés). À lancer avant toute nouvelle relance de 04 ou 05.
 8. `08_loyers_prives.sql` : loyers du parc privé (carte des loyers 2025, ANIL) pour les 433 communes de l'Aude et 4 types de biens (appartement, T1-T2, T3 et plus, maison), avec la fourchette et le niveau de calcul (commune, maille ou EPCI). Mention obligatoire à l'affichage : « Estimations ANIL, à partir des données du Groupe SeLoger et de leboncoin ». Peut être relancé.
 
+9. `09_entreprises.sql` : nomenclature NAF rév. 2 (INSEE : 21 sections, 88 divisions, 732 sous-classes) et table `entreprises` (établissements actifs de l'Aude, base Sirene), lisible seulement une fois connecté, sans écriture depuis le site. **Les données ne sont pas dans ce dépôt** : les entreprises individuelles portent le nom d'une personne. Elles sont générées dans `prive/` (ignoré par git) en morceaux de 2 500 lignes, à coller l'un après l'autre : `09_entreprises_lot1_partie_NN.sql` (effectif connu, au moins 1 salarié), puis `09_entreprises_lot2_partie_NN.sql` (employeurs à effectif non connu).
+10. `prive/10_structures_sirene.sql` (hors dépôt) : agences d'intérim (NAF 78.20Z, type « Emploi ») et auto-écoles (NAF 85.53Z, type « Mobilité ») en activité, ajoutées aux structures (origine `sirene`), sans doublon avec une fiche déjà présente sous un nom proche dans la même commune. Une entreprise individuelle sans enseigne s'appelle « Auto-école à [commune] » (pas de nom de personne dans les structures).
+
 Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominatives publiées par data·inclusion. Ce sont des données personnelles : elles restent dans la base protégée et **ne sont jamais dans ce dépôt public**. Le `04_structures_import.sql` du dépôt est généré avec `ACCOMP_COURRIELS=strict` (sans adresses nominatives) ; la version complète est générée sans cette variable dans `prive/` (ignoré par git) et collée directement dans Supabase.
 
 ### Mettre à jour le logement social (une fois par an)
@@ -60,3 +63,13 @@ Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominat
 3. Coller le script obtenu dans l'éditeur SQL de Supabase.
 
 Les fiches sans coordonnées sont placées par le service de géocodage de l'IGN (Géoplateforme) ; les réponses sont gardées dans `data/geocodage-cache.json`.
+
+### Mettre à jour les entreprises (Sirene)
+
+1. Clé de l'API Sirene (portail-api.insee.fr) : jamais dans le dépôt. La mettre dans la variable `INSEE_API_KEY`, ou dans un fichier indiqué par `INSEE_API_KEY_FILE`.
+2. `python3 scripts/sirene_telecharger.py DOSSIER_HORS_DEPOT` : établissements de l'Aude (effectif connu, employeurs, intérim, auto-écoles), environ 15 minutes (30 requêtes par minute au plus).
+3. Nomenclature NAF de l'INSEE (https://www.insee.fr/fr/information/2120875) : `naf2008_liste_n1.xls`, `naf2008_liste_n2.xls`, `naf2008_liste_n5.xls`, `naf2008_5_niveaux.xls` dans un dossier.
+4. `python3 scripts/gen_09_entreprises.py DOSSIER_HORS_DEPOT DOSSIER_NAF supabase/02_bassins_communes.sql supabase prive` (paquets Python : `pandas`, `xlrd`, `pyproj`).
+5. Coller dans l'éditeur SQL de Supabase : `supabase/09_entreprises.sql`, puis les morceaux de `prive/` dans l'ordre, puis `prive/10_structures_sirene.sql`.
+
+Tri : on ne garde que les établissements **actifs aujourd'hui** (période en cours de Sirene), en diffusion complète. Attention : un filtre `periode(...)` de l'API renvoie aussi des établissements fermés qui ont été actifs dans le passé ; le générateur les écarte. Positions : coordonnées Sirene (Lambert 93), sinon adresse géocodée par l'IGN (cache dans le dossier hors dépôt), sinon centre de la commune.

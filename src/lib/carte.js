@@ -7,6 +7,9 @@ import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE, frontieresDe
 
 export { centreCommune, sansAccueil };
 
+// Entreprises (page Prospection) : pastilles gris foncé, pour ne pas les confondre avec les types de besoins.
+export const COULEUR_ENTREPRISE = '#46504A';
+
 const ACCENT = '#3F6B4E';
 // Au large de Port-la-Nouvelle, assez près de la côte pour rester visible quand la carte montre toute l'Aude.
 const POSITION_MER = [42.99, 3.16];
@@ -22,10 +25,10 @@ const PLAN_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSIO
   + '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
 
 function iconePastille(type, choisie) {
-  const t = TYPES[type];
+  const couleur = type === 'entreprise' ? COULEUR_ENTREPRISE : TYPES[type].color;
   return L.divIcon({
     className: 'pastille-leaflet',
-    html: `<span class="pastille${choisie ? ' choisie' : ''}" style="background:${t.color}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[type]}</svg></span>`,
+    html: `<span class="pastille${choisie ? ' choisie' : ''}" style="background:${couleur}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[type]}</svg></span>`,
     iconSize: [30, 30], iconAnchor: [15, 15]
   });
 }
@@ -50,7 +53,8 @@ function iconeMer(n, actif) {
 export function creerCarte(conteneur, options) {
   const {
     ref, marges = () => ({ haut: 24, droite: 24, bas: 24, gauche: 24 }),
-    surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}, surSansAccueil = () => {}
+    surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}, surSansAccueil = () => {},
+    surEntreprise = () => {}
   } = options;
 
   const div = document.createElement('div');
@@ -122,7 +126,8 @@ export function creerCarte(conteneur, options) {
     const b = e.layer.getBounds();
     const etendue = b.getNorthWest().distanceTo(b.getSouthEast());
     if (etendue < RAYON_LISTE_M || carte.getZoom() >= carte.getMaxZoom() - 0.5) {
-      surGroupe(membres.map((m) => m.options.idStructure));
+      // Deux listes : les structures, puis les entreprises (page Prospection).
+      surGroupe(membres.map((m) => m.options.idStructure).filter(Boolean), membres.map((m) => m.options.idEntreprise).filter(Boolean));
     } else {
       e.layer.zoomToBounds({ padding: [50, 50], maxZoom: 18 });
     }
@@ -148,6 +153,22 @@ export function creerCarte(conteneur, options) {
   carte.on('click', () => surFond());
   carte.on('zoomend', styleBassins);
 
+  // Entreprises : remplacées à chaque recherche. Sans position Sirene, au centre de la commune.
+  const marqueursEntreprises = new Map();
+  function entreprises(liste) {
+    marqueursEntreprises.clear();
+    for (const e of liste) {
+      const pos = e.lat != null ? { lat: Number(e.lat), lng: Number(e.lng) } : centreCommune(e.commune_insee);
+      if (!pos) continue;
+      const m = L.marker([pos.lat, pos.lng], {
+        icon: iconePastille('entreprise', false), idEntreprise: e.siret, title: `Entreprise : ${e.nom}`,
+        alt: e.nom, keyboard: true, riseOnHover: true
+      });
+      m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); surEntreprise(e.siret); });
+      marqueursEntreprises.set(e.siret, m);
+    }
+  }
+
   let selectionCourante = null;
   function filtrer(typesMasques, selection, merOuverte = false) {
     groupes.clearLayers();
@@ -155,6 +176,10 @@ export function creerCarte(conteneur, options) {
     for (const { m, s } of marqueurs.values()) {
       if (typesMasques.has(s.type_besoin)) continue;
       if (s.id === selection || s.id === selectionCourante) m.setIcon(iconePastille(s.type_besoin, s.id === selection));
+      visibles.push(m);
+    }
+    for (const [siret, m] of marqueursEntreprises) {
+      if (siret === selection || siret === selectionCourante) m.setIcon(iconePastille('entreprise', siret === selection));
       visibles.push(m);
     }
     groupes.addLayers(visibles);
@@ -181,9 +206,17 @@ export function creerCarte(conteneur, options) {
 
   // Centre la carte sur une structure choisie dans une liste (sans changer le zoom s'il est déjà fort).
   function montrer(id) {
-    const x = marqueurs.get(id);
-    if (!x) return;
-    groupes.zoomToShowLayer(x.m, () => {});
+    const m = marqueurs.get(id)?.m || marqueursEntreprises.get(id);
+    if (!m) return;
+    groupes.zoomToShowLayer(m, () => {});
+  }
+
+  // Cadre la carte sur les entreprises affichées (sans dépasser le zoom 14 pour garder le repère des rues).
+  function cadrerEntreprises() {
+    if (!marqueursEntreprises.size) return;
+    const b = L.latLngBounds([...marqueursEntreprises.values()].map((m) => m.getLatLng()));
+    const m = marges();
+    carte.fitBounds(b.pad(0.05), { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 14, animate: true, duration: 0.3 });
   }
 
   const obs = new ResizeObserver(() => carte.invalidateSize({ pan: false }));
@@ -191,7 +224,7 @@ export function creerCarte(conteneur, options) {
   zoomer(null, false);
 
   return {
-    zoomer, filtrer, montrer,
+    zoomer, filtrer, montrer, entreprises, cadrerEntreprises,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

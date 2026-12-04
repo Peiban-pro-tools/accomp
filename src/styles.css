@@ -299,3 +299,28 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .page-carte.plein-ecran .fiche { position: absolute; top: 16px; right: 76px; bottom: 16px; width: min(440px, 42vw); max-width: none; height: auto; z-index: 1100; overflow-y: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .16); }
 .page-carte.plein-ecran .fiche.zone { display: none; }
 .page-carte.plein-ecran .encart-zone { bottom: 30px; }
+
+/* Prospection : filtres de recherche des entreprises */
+.filtres-prospection { margin: 0; }
+.filtres-prospection .choix select, .filtres-prospection .choix input { height: 36px; max-width: 250px; border: 1.5px solid var(--bordure-champ); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF; color: var(--texte); }
+.filtres-prospection .choix-texte input { width: 210px; }
+.filtres-prospection .choix select:disabled { background: #EFEDE6; color: #5E635D; }
+.filtres-prospection select:focus, .filtres-prospection input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
+.case-filtre { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 36px; color: var(--texte); }
+.case-filtre input { width: 18px; height: 18px; accent-color: var(--accent); }
+.pilule-structures[aria-pressed="true"] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent); }
+.fiche small.code { color: var(--texte-2); font-size: 12px; }
+.encadre-alerte:is(p) { margin: 0; }
+@media (max-width: 760px) {
+  .page-prospection .filtres { background: #FFFFFF; border-radius: 14px; padding: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, .10); max-height: 70%; overflow-y: auto; }
+  .page-prospection .bouton-filtres { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); text-align: left; }
+  .page-prospection .resume-filtres { font-weight: 400; color: var(--texte-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-prospection .filtres .filtre-ligne { display: none; }
+  .page-prospection .filtres.ouverts .filtre-ligne { display: flex; flex-wrap: wrap; overflow: visible; padding: 0 6px 6px; }
+  .page-prospection .filtres-prospection .choix, .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { width: 100%; max-width: none; }
+  .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { height: 44px; }
+}
+@media (max-width: 760px) {
+  /* Liste des résultats : feuille plus basse pour garder la carte visible */
+  .page-prospection .fiche.resultats { max-height: 45%; }
+}
