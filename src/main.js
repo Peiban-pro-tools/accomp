@@ -1,0 +1,97 @@
+import './styles.css';
+import { configComplete } from './config.js';
+import { lireSession, surChangementSession, connexion, deconnexion, chargerReference } from './lib/db.js';
+import { miseEnPage } from './lib/mise-en-page.js';
+import { vueAccueil } from './views/accueil.js';
+import { vueCarte } from './views/carte.js';
+import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
+
+const app = document.getElementById('app');
+let demonter = null;
+let session = null;
+
+function lireRoute() {
+  const brut = location.hash.replace(/^#\/?/, '') || 'accueil';
+  const [chemin, requete = ''] = brut.split('?');
+  return { chemin, q: new URLSearchParams(requete).get('q') || '' };
+}
+
+function titre(t) { document.title = t ? `${t} · accomp` : 'accomp'; }
+
+async function afficher() {
+  if (demonter) { demonter(); demonter = null; }
+
+  if (!configComplete()) {
+    app.innerHTML = vueMessage('Configuration incomplète', "L'adresse du projet Supabase n'est pas encore renseignée.");
+    return;
+  }
+  if (!session) {
+    titre('Connexion');
+    app.innerHTML = vueConnexion();
+    return;
+  }
+
+  const { chemin, q } = lireRoute();
+  let ref;
+  try {
+    ref = await chargerReference();
+  } catch (e) {
+    app.innerHTML = vueMessage('Données indisponibles', `${e.message}. Vérifiez la connexion internet, puis rechargez la page.`);
+    return;
+  }
+
+  let vue;
+  if (chemin === 'accueil') { vue = vueAccueil(ref); titre('Accueil'); }
+  else if (chemin === 'carte') { vue = vueCarte(ref); titre("Carte de l'emploi"); }
+  else if (chemin === 'plus') { vue = vuePlus(); titre('Plus'); }
+  else if (chemin.startsWith('bientot/')) { vue = vueBientot(chemin.slice(8), q); titre('Bientôt disponible'); }
+  else { location.hash = '#/accueil'; return; }
+
+  app.innerHTML = `<div class="app">${miseEnPage(chemin)}${vue.html}</div>`;
+  window.scrollTo(0, 0);
+  if (vue.monter) demonter = vue.monter(app);
+}
+
+// Événements globaux : connexion, déconnexion, recherche
+app.addEventListener('submit', async (e) => {
+  const f = e.target;
+  if (f.dataset.action === 'connexion') {
+    e.preventDefault();
+    const email = f.email.value.trim();
+    const mdp = f.mdp.value;
+    if (!email || !mdp) { app.innerHTML = vueConnexion('Indiquez votre adresse e-mail et votre mot de passe.'); return; }
+    const bouton = f.querySelector('button[type="submit"]');
+    bouton.disabled = true;
+    bouton.textContent = 'Connexion…';
+    const res = await connexion(email, mdp);
+    if (res.erreur) {
+      app.innerHTML = vueConnexion('Connexion impossible : adresse e-mail ou mot de passe incorrect.');
+      app.querySelector('input[name="email"]').value = email;
+    }
+  }
+  if (f.dataset.action === 'recherche') {
+    e.preventDefault();
+    const q = (f.q.value || '').trim();
+    location.hash = `#/bientot/recherche${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+  }
+});
+
+app.addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-action="deconnexion"]');
+  if (a) { await deconnexion(); location.hash = '#/accueil'; }
+});
+
+window.addEventListener('hashchange', afficher);
+
+(async () => {
+  app.innerHTML = '<div class="ecran-centre"><p class="chargement">Chargement…</p></div>';
+  if (configComplete()) {
+    session = await lireSession();
+    surChangementSession((s) => {
+      const avant = Boolean(session);
+      session = s;
+      if (avant !== Boolean(s)) afficher();
+    });
+  }
+  afficher();
+})();

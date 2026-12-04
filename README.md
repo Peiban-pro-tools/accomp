@@ -4,6 +4,13 @@ Outil personnel d'accompagnement emploi-formation dans l'Aude (carte de l'emploi
 
 Ce dépôt ne contient que du code et des données publiques. Aucune clé secrète, aucune donnée personnelle.
 
+## Site
+
+- Adresse : https://peiban-pro-tools.github.io/accomp/ (connexion obligatoire, inscriptions fermées).
+- Publication automatique sur GitHub Pages à chaque envoi sur `main` (`.github/workflows/pages.yml`).
+- Développement local : `npm install` puis `npm run dev`.
+- La clé Supabase du fichier `src/config.js` est la clé publique (« publishable ») : elle est faite pour être visible. Les données sont protégées par la connexion et la RLS.
+
 ## Données
 
 - `data/communes-aude.topojson` : contours des 433 communes de l'Aude (code INSEE, nom).

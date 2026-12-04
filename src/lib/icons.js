@@ -1,0 +1,40 @@
+// Icônes à traits fins (reprises de la maquette). Jamais d'emoji.
+const P = {
+  accueil: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  carte: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  passerelles: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 11l6-4M9 13l6 4"/>',
+  orientation: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  prospection: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+  kit: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  sigles: '<path d="M4 5h16M4 12h10M4 19h7"/>',
+  plus: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  ajouter: '<path d="M12 5v14M5 12h14"/>',
+  structure: '<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>',
+  contact: '<path d="M4 5h16v11H8l-4 4zM8 10h8"/>',
+  loupe: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  fermer: '<path d="M6 6l12 12M18 6L6 18"/>',
+  recadrer: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  sortie: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
+  // Types de besoins
+  emploi: '<path d="M4 8h16v11H4zM9 8V6h6v2"/>',
+  formation: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5"/>',
+  logement: '<path d="M4 11l8-6 8 6v9H4zM10 20v-5h4v5"/>',
+  droits: '<path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/>',
+  mobilite: '<path d="M5 16V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9zM5 12h14M8 19v-3M16 19v-3"/>'
+};
+
+export const ICON_PATHS = P;
+
+export function icon(name, size = 20, extra = '') {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${P[name] || ''}</svg>`;
+}
+
+export const LOGO = `<span class="logo"><span class="logo-carre"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 19c3-6 5-6 7-3s4 3 7-3"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="13" r="1.5"/></svg></span><span class="logo-texte">accomp</span></span>`;
+
+export const TYPES = {
+  emploi: { label: 'Emploi', color: '#2F6DB5' },
+  formation: { label: 'Formation', color: '#A85A14' },
+  logement: { label: 'Logement', color: '#1F7A6C' },
+  droits: { label: 'Droits et démarches', color: '#6E4FA8' },
+  mobilite: { label: 'Mobilité', color: '#B3406E' }
+};
