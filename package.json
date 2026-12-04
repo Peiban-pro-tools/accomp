@@ -1,0 +1,12 @@
+{
+  "name": "accomp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Outil personnel d'accompagnement emploi-formation dans l'Aude",
+  "scripts": {
+    "contours": "bash scripts/gen_contours.sh"
+  },
+  "devDependencies": {
+    "mapshaper": "^0.6.121"
+  }
+}
