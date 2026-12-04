@@ -11,6 +11,12 @@ Ce dépôt ne contient que du code et des données publiques. Aucune clé secrè
 - Développement local : `npm install` puis `npm run dev`.
 - La clé Supabase du fichier `src/config.js` est la clé publique (« publishable ») : elle est faite pour être visible. Les données sont protégées par la connexion et la RLS.
 
+## Carte
+
+- Fond : Plan IGN (Géoplateforme, flux WMTS sans clé), affiché avec Leaflet ; pastilles regroupées avec Leaflet.markercluster. Zoom jusqu'au niveau 19 (rue).
+- Les bassins sont dessinés à partir des contours officiels des communes ; leur couleur s'efface quand on zoome. Un groupe de fiches au même endroit s'ouvre en liste dans le panneau.
+- `src/lib/apercu.js` garde l'ancienne carte dessinée (mini-carte de l'accueil, sans fond).
+
 ## Données
 
 - `data/communes-aude.topojson` : contours des 433 communes de l'Aude (code INSEE, nom).

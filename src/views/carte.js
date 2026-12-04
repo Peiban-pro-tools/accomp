@@ -1,7 +1,7 @@
 // Écran 2 (ordinateur) et écran 3 (téléphone) — Carte de l'emploi.
 import { icon, TYPES, TYPES_MASQUES_PAR_DEFAUT } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
-import { creerCarte, SOURCE_CARTE, sansAccueil, centreCommune } from '../lib/carte.js';
+import { creerCarte, sansAccueil, centreCommune } from '../lib/carte.js';
 import { modifierStructure, retirerStructure, retablirStructure, geocoder } from '../lib/db.js';
 import { COUVERTURE } from '../lib/couverture.js';
 
@@ -28,6 +28,7 @@ export function vueCarte(ref) {
         <span class="mention">Limites des bassins provisoires (par intercommunalité) · chiffres : enquête BMO 2026, France Travail</span>
       </header>
       <div class="filtres">
+        <button type="button" class="bouton-filtres" data-action="filtres" aria-expanded="false">${icon('filtres', 18)}<span>Filtres</span><span class="resume-filtres" id="resume-filtres"></span></button>
         <form class="recherche recherche-carte" role="search" data-action="recherche">
           ${icon('loupe', 18)}
           <label for="qm" class="visuellement-cache">Rechercher</label>
@@ -46,8 +47,10 @@ export function vueCarte(ref) {
       <div class="zone-carte">
         <div class="cadre-carte" id="cadre-carte">
           <div class="encart-zone" aria-live="polite"><strong id="encart-nom"></strong><span id="encart-nb"></span></div>
-          <button type="button" class="bouton-recadrer" data-action="toute-aude" aria-label="Revenir à toute l'Aude" title="Revenir à toute l'Aude">${icon('recadrer')}</button>
-          <span class="source-carte">Contours : ${esc(SOURCE_CARTE)}</span>
+          <div class="boutons-carte">
+            <button type="button" class="bouton-carte bouton-plein-ecran" data-action="plein-ecran" aria-pressed="false" aria-label="Afficher la carte en plein écran" title="Plein écran">${icon('agrandir')}</button>
+            <button type="button" class="bouton-carte" data-action="toute-aude" aria-label="Revenir à toute l'Aude" title="Revenir à toute l'Aude">${icon('recadrer')}</button>
+          </div>
         </div>
         <aside class="fiche" id="fiche" aria-live="polite"></aside>
       </div>
@@ -220,7 +223,38 @@ export function vueCarte(ref) {
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
+      const page = racine.querySelector('.page-carte');
+      const enPleinEcran = () => page.classList.contains('plein-ecran');
       let carte = null;
+
+      function pleinEcran(actif) {
+        page.classList.toggle('plein-ecran', actif);
+        filtres.classList.remove('ouverts');
+        racine.querySelector('[data-action="filtres"]').setAttribute('aria-expanded', 'false');
+        const b = racine.querySelector('.bouton-plein-ecran');
+        b.setAttribute('aria-pressed', String(actif));
+        b.setAttribute('aria-label', actif ? 'Quitter le plein écran' : 'Afficher la carte en plein écran');
+        b.title = actif ? 'Quitter le plein écran (Échap)' : 'Plein écran';
+        b.innerHTML = icon(actif ? 'reduire' : 'agrandir');
+      }
+      function basculerPleinEcran() {
+        if (!enPleinEcran()) {
+          pleinEcran(true);
+          // Vrai plein écran du navigateur quand il est disponible ; sinon la carte couvre la fenêtre.
+          if (page.requestFullscreen) page.requestFullscreen().catch(() => {});
+        } else {
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          pleinEcran(false);
+        }
+      }
+      const surChangementPleinEcran = () => { if (!document.fullscreenElement && enPleinEcran()) pleinEcran(false); };
+      const surTouche = (e) => {
+        if (e.key !== 'Escape' || !enPleinEcran() || document.fullscreenElement) return;
+        if (etat.mode === 'edition' || etat.mode === 'retrait') return;
+        pleinEcran(false);
+      };
+      document.addEventListener('fullscreenchange', surChangementPleinEcran);
+      document.addEventListener('keydown', surTouche);
 
       function construireCarte() {
         if (carte) carte.detruire();
@@ -228,7 +262,9 @@ export function vueCarte(ref) {
           ref,
           marges: () => (MOBILE()
             ? { haut: filtres.offsetHeight + 30, droite: 16, bas: 70, gauche: 16 }
-            : { haut: 28, droite: 28, bas: 28, gauche: 28 }),
+            // En plein écran, la fiche ouverte couvre la droite de la carte : on cadre à côté.
+            : enPleinEcran() ? { haut: 80, droite: fiche.classList.contains('zone') ? 80 : fiche.offsetWidth + 110, bas: 40, gauche: 40 }
+              : { haut: 28, droite: 60, bas: 28, gauche: 28 }),
           surBassin: (code) => choisirBassin(code),
           surStructure: (id) => ouvrir({ selection: id, liste: null }),
           surGroupe: (ids) => ouvrir({ selection: null, liste: { titre: 'Structures regroupées', ids } }),
@@ -261,6 +297,8 @@ export function vueCarte(ref) {
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-pressed', String(!etat.masques.has(b.dataset.type))));
         racine.querySelector('#encart-nom').textContent = nomZone();
+        const nbTypes = Object.keys(TYPES).length - etat.masques.size;
+        racine.querySelector('#resume-filtres').textContent = `${nomZone()} · ${nbTypes} besoin${nbTypes > 1 ? 's' : ''} sur ${Object.keys(TYPES).length}`;
         const n = structuresVisibles().length;
         racine.querySelector('#encart-nb').textContent = n ? `${nombre(n)} structure${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}` : 'Aucune structure enregistrée [à venir]';
         fiche.classList.toggle('zone', !etat.selection && !etat.liste && !etat.mode);
@@ -361,6 +399,11 @@ export function vueCarte(ref) {
         if (action === 'retirer') return ouvrir({ mode: 'retrait' });
         if (action === 'voir-retirees') return ouvrir({ selection: null, liste: null, mode: 'retirees' });
         if (action === 'toute-aude') choisirBassin(null);
+        if (action === 'plein-ecran') basculerPleinEcran();
+        if (action === 'filtres') {
+          const ouvert = filtres.classList.toggle('ouverts');
+          a.setAttribute('aria-expanded', String(ouvert));
+        }
       };
       const surEnvoi = (e) => {
         const f = e.target;
@@ -371,7 +414,13 @@ export function vueCarte(ref) {
       racine.addEventListener('submit', surEnvoi);
       construireCarte();
       maj();
-      return () => { racine.removeEventListener('click', surClic); racine.removeEventListener('submit', surEnvoi); carte.detruire(); };
+      return () => {
+        racine.removeEventListener('click', surClic); racine.removeEventListener('submit', surEnvoi);
+        document.removeEventListener('fullscreenchange', surChangementPleinEcran);
+        document.removeEventListener('keydown', surTouche);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        carte.detruire();
+      };
     }
   };
 }

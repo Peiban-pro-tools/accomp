@@ -1,7 +1,7 @@
 import './styles.css';
 import { configComplete } from './config.js';
 import { lireSession, surChangementSession, connexion, deconnexion, chargerReference } from './lib/db.js';
-import { miseEnPage } from './lib/mise-en-page.js';
+import { miseEnPage, initialiserMenu, basculerMenu } from './lib/mise-en-page.js';
 import { vueAccueil } from './views/accueil.js';
 import { vueCarte } from './views/carte.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
@@ -77,9 +77,13 @@ app.addEventListener('submit', async (e) => {
 });
 
 app.addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-action="replier-menu"]');
+  if (r) { basculerMenu(r); return; }
   const a = e.target.closest('[data-action="deconnexion"]');
   if (a) { await deconnexion(); location.hash = '#/accueil'; }
 });
+
+initialiserMenu();
 
 window.addEventListener('hashchange', afficher);
 

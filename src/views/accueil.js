@@ -1,7 +1,7 @@
 // Écran 1 — Accueil : le menu sert à naviguer, l'accueil sert à agir.
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, dateDuJour, index, nombre } from '../lib/outils.js';
-import { creerCarte, SOURCE_CARTE } from '../lib/carte.js';
+import { creerCarte, SOURCE_CARTE } from '../lib/apercu.js';
 
 const ACTIONS = [
   { route: 'bientot/offre', icone: 'ajouter', titre: 'Enregistrer une offre repérée', texte: 'Lien, métier, bassin, type de contrat : en 30 secondes.' },

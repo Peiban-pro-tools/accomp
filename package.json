@@ -16,6 +16,8 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
     "d3-geo": "^3.1.2",
+    "leaflet": "^1.9.4",
+    "leaflet.markercluster": "^1.5.3",
     "topojson-client": "^3.1.0"
   },
   "type": "module"

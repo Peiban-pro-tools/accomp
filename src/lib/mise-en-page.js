@@ -15,18 +15,40 @@ const MOBILE = ['accueil', 'carte', 'bientot/passerelles', 'bientot/orientation'
 
 export function miseEnPage(routeActive) {
   const actif = (r) => (r === routeActive ? ' aria-current="page"' : '');
-  const lien = (e) => `<a href="#/${e.route}"${actif(e.route)}>${icon(e.icone)}${e.libelle}</a>`;
+  const lien = (e) => `<a href="#/${e.route}"${actif(e.route)} title="${e.libelle}">${icon(e.icone)}<span class="libelle">${e.libelle}</span></a>`;
+  const replie = document.documentElement.classList.contains('menu-replie');
   const plusActif = routeActive === 'plus' || (routeActive.startsWith('bientot/') && !MOBILE.includes(routeActive));
   return `
     <nav class="menu" aria-label="Menu principal">
-      ${LOGO}
+      <div class="menu-haut">
+        ${LOGO}
+        <button type="button" class="bouton-replier" data-action="replier-menu" aria-expanded="${!replie}" aria-label="${replie ? 'Déplier le menu' : 'Replier le menu'}" title="${replie ? 'Déplier le menu' : 'Replier le menu'}">${icon(replie ? 'deplier' : 'replier', 18)}</button>
+      </div>
       ${ENTREES.map(lien).join('')}
       <div class="menu-bas-de-page">
-        <button type="button" class="lien-menu" data-action="deconnexion">${icon('sortie')}Se déconnecter</button>
+        <button type="button" class="lien-menu" data-action="deconnexion" title="Se déconnecter">${icon('sortie')}<span class="libelle">Se déconnecter</span></button>
       </div>
     </nav>
     <nav class="menu-mobile" aria-label="Menu principal">
       ${ENTREES.filter((e) => MOBILE.includes(e.route)).map((e) => `<a href="#/${e.route}"${actif(e.route)}>${icon(e.icone, 22)}${e.court || e.libelle}</a>`).join('')}
       <a href="#/plus"${plusActif ? ' aria-current="page"' : ''}>${icon('plus', 22)}Plus</a>
     </nav>`;
+}
+
+// Menu replié ou non : choix gardé d'une visite à l'autre (si le navigateur le permet).
+const CLE_MENU = 'accomp.menuReplie';
+export function initialiserMenu() {
+  let replie = false;
+  try { replie = localStorage.getItem(CLE_MENU) === '1'; } catch { /* stockage indisponible */ }
+  document.documentElement.classList.toggle('menu-replie', replie);
+}
+export function basculerMenu(bouton) {
+  const replie = document.documentElement.classList.toggle('menu-replie');
+  try { localStorage.setItem(CLE_MENU, replie ? '1' : '0'); } catch { /* stockage indisponible */ }
+  if (bouton) {
+    bouton.setAttribute('aria-expanded', String(!replie));
+    bouton.setAttribute('aria-label', replie ? 'Déplier le menu' : 'Replier le menu');
+    bouton.title = replie ? 'Déplier le menu' : 'Replier le menu';
+    bouton.innerHTML = icon(replie ? 'deplier' : 'replier', 18);
+  }
 }
