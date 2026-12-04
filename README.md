@@ -27,9 +27,12 @@ Scripts SQL dans `supabase/`, à lancer dans l'ordre dans l'éditeur SQL de Supa
 1. `01_schema_v1.sql` : tables, RLS et droits explicites (rien pour `anon`).
 2. `02_bassins_communes.sql` : 4 bassins BMO et 433 communes (rattachement provisoire par intercommunalité).
 3. `03_bmo_2026.sql` : 159 métiers et 370 lignes de l'enquête BMO 2026 pour l'Aude (France Travail).
-4. `04_structures_import.sql` : 388 structures de l'Aude importées de trois sources ouvertes (Annuaire de l'administration de la DILA, data·inclusion, FINESS), avec les colonnes qui gardent leur origine. Peut être relancé : il met à jour les fiches importées sans toucher aux fiches saisies à la main.
-5. `05_logement_mobilite.sql` : type « hebergement », bailleurs sociaux, ADIL, intermédiation locative et mobilité.
+4. `04_structures_import.sql` : 388 structures de l'Aude importées de trois sources ouvertes (Annuaire de l'administration de la DILA, data·inclusion, FINESS), avec les colonnes qui gardent leur origine. Peut être relancé : il met à jour les fiches importées sans toucher aux fiches saisies, corrigées ou retirées à la main.
+5. `05_logement_mobilite.sql` : type « Hébergement temporaire » (masqué par défaut) et fiches logement et mobilité trouvées sur des sources officielles.
 6. `06_logement_social.sql` : logement social par commune. Parc RPLS au 1er janvier 2025 (SDES, 148 communes, 19 270 logements) ; demandes en attente et attributions 2025 par typologie et par bailleur (demande-logement-social.gouv.fr, 19 communes, plus de 80 % du parc). Données dans `data/logement/`. Peut être relancé.
+7. `07_fiches_modifiables.sql` : colonnes `modifiee_main` (fiche corrigée depuis le site, jamais écrasée par un import), `fermee` (suppression douce : « n'existe plus », rétablissable) et `sans_accueil_physique` (dispositifs affichés dans le point « Sans accueil physique » en mer : FSL de l'Aude, Visale, Plateforme nationale pour le logement des réfugiés). À lancer avant toute nouvelle relance de 04 ou 05.
+
+Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominatives publiées par data·inclusion. Ce sont des données personnelles : elles restent dans la base protégée et **ne sont jamais dans ce dépôt public**. Le `04_structures_import.sql` du dépôt est généré avec `ACCOMP_COURRIELS=strict` (sans adresses nominatives) ; la version complète est générée sans cette variable dans `prive/` (ignoré par git) et collée directement dans Supabase.
 
 ### Mettre à jour le logement social (une fois par an)
 

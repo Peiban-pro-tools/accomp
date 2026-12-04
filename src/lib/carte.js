@@ -55,11 +55,25 @@ const VILLES = [
 
 export const SOURCE_CARTE = sourceContours.mention;
 
+// Au large de Port-la-Nouvelle, assez près de la côte pour rester visible quand la carte montre toute l'Aude.
+const POSITION_MER = [3.16, 42.99];
+
+// Dispositif sans lieu d'accueil, ou fiche sans position connue.
+export const sansAccueil = (s) => Boolean(s.sans_accueil_physique) || s.lat == null || s.lng == null;
+
 function el(nom, attrs = {}, parent) {
   const n = document.createElementNS(NS, nom);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   if (parent) parent.appendChild(n);
   return n;
+}
+
+// Centre d'une commune [lat, lng], pour placer une fiche dont l'adresse n'est pas trouvée.
+export function centreCommune(code) {
+  const f = parCode.get(code);
+  if (!f) return null;
+  const [lng, lat] = geoCentroid(f);
+  return { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 };
 }
 
 // Contours des bassins (MultiPolygon) à partir du rattachement commune → bassin.
@@ -82,7 +96,7 @@ export function contoursBassins(communesRef) {
 export function creerCarte(conteneur, options) {
   const {
     ref, mode = 'complet', marges = () => ({ haut: 24, droite: 24, bas: 24, gauche: 24 }),
-    surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}
+    surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}, surSansAccueil = () => {}
   } = options;
   const apercu = mode === 'apercu';
   const bassinsGeo = contoursBassins(ref.communes);
@@ -172,11 +186,11 @@ export function creerCarte(conteneur, options) {
     } });
   }
 
-  // Pastilles des structures
+  // Pastilles des structures (sauf celles sans accueil physique : elles vont dans le point en mer)
   const pastilles = [];
   if (!apercu) {
     for (const s of ref.structures) {
-      if (s.lat == null || s.lng == null || !TYPES[s.type_besoin]) continue;
+      if (sansAccueil(s) || !TYPES[s.type_besoin]) continue;
       const pos = projection([Number(s.lng), Number(s.lat)]);
       if (!pos) continue;
       const g = el('g', { class: 'carte-pastille', tabindex: '0', role: 'button', 'aria-label': `${TYPES[s.type_besoin].label} : ${s.nom}` }, etiquettes);
@@ -191,6 +205,31 @@ export function creerCarte(conteneur, options) {
       pastilles.push(p);
       points.push({ x: pos[0], y: pos[1], maj: (sx, sy) => { p.sx = sx; p.sy = sy; g.setAttribute('transform', `translate(${sx} ${sy})`); } });
     }
+  }
+
+  // Point « Sans accueil physique » en mer : dispositifs sans lieu d'accueil ou sans adresse.
+  let pointMer = null;
+  if (!apercu) {
+    const pos = projection(POSITION_MER);
+    const g = el('g', { class: 'carte-mer-point', tabindex: '0', role: 'button' }, etiquettes);
+    const rond = el('circle', { r: 18, fill: '#FFFFFF', stroke: ACCENT, 'stroke-width': 2.5 }, g);
+    const nb = el('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'carte-mer-nb' }, g);
+    const lib = el('text', { 'text-anchor': 'middle', class: 'carte-mer-libelle' }, g);
+    el('tspan', { x: 0, y: 34 }, lib).textContent = 'Sans accueil';
+    el('tspan', { x: 0, y: 48 }, lib).textContent = 'physique';
+    const ouvrir = (e) => { e.stopPropagation(); surSansAccueil(); };
+    g.addEventListener('click', ouvrir);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(e); } });
+    pointMer = { g, rond, nb };
+    points.push({ x: pos[0], y: pos[1], maj: (sx, sy) => g.setAttribute('transform', `translate(${sx} ${sy})`) });
+  }
+  function majPointMer(typesMasques, actif) {
+    if (!pointMer) return;
+    const n = ref.structures.filter((s) => sansAccueil(s) && !typesMasques.has(s.type_besoin)).length;
+    pointMer.nb.textContent = String(n);
+    pointMer.g.setAttribute('display', n ? 'inline' : 'none');
+    pointMer.g.setAttribute('aria-label', `${n} dispositif${n > 1 ? 's' : ''} sans accueil physique : voir la liste`);
+    pointMer.rond.setAttribute('stroke-width', actif ? 4 : 2.5);
   }
 
   // Regroupement des pastilles proches en une pastille chiffrée
@@ -306,8 +345,9 @@ export function creerCarte(conteneur, options) {
     }
   }
 
-  function filtrer(typesMasques, selection) {
+  function filtrer(typesMasques, selection, merOuverte = false) {
     selectionCourante = selection;
+    majPointMer(typesMasques, merOuverte);
     for (const p of pastilles) {
       p.visible = !typesMasques.has(p.s.type_besoin);
       p.g.setAttribute('display', p.visible ? 'inline' : 'none');

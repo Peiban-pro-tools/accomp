@@ -131,11 +131,11 @@ alter table public.structures add constraint structures_type_besoin_check
   check (type_besoin in ('emploi', 'formation', 'logement', 'droits', 'mobilite', 'hebergement'));
 alter table public.structures drop constraint if exists structures_origine_check;
 alter table public.structures add constraint structures_origine_check
-  check (origine in ('manuel', 'annuaire', 'data-inclusion', 'finess', 'recherche'));
+  check (origine in ('manuel', 'annuaire', 'data-inclusion', 'finess', 'recherche', 'sirene'));
 
 -- 2. L'hébergement temporaire devient un type à part (repère, masqué par défaut sur la carte)
 update public.structures set type_besoin = 'hebergement', updated_at = now()
-where type_besoin = 'logement' and origine in ('finess', 'data-inclusion')
+where type_besoin = 'logement' and origine in ('finess', 'data-inclusion') and not modifiee_main
   and (categorie ~* '(CHRS|réinsertion sociale|centre d''accueil|hébergement d''urgence|CPH|provisoire d''hébergement|CADA|demandeurs d''asile|jeunes travailleurs|centre parental|maternel)');
 
 -- 3. Sources
@@ -171,7 +171,8 @@ on conflict (origine, id_origine) where id_origine is not null do update set
   apporte = excluded.apporte, pour_qui = excluded.pour_qui, comment_orienter = excluded.comment_orienter,
   site_web = excluded.site_web, telephone_accueil = excluded.telephone_accueil, email_accueil = excluded.email_accueil,
   horaires = excluded.horaires, lien_origine = excluded.lien_origine, date_maj_origine = excluded.date_maj_origine,
-  date_verification = excluded.date_verification, source_id = excluded.source_id, updated_at = now();
+  date_verification = excluded.date_verification, source_id = excluded.source_id, updated_at = now()
+where not structures.modifiee_main and not structures.fermee;
 
 -- 5. Contrôle
 select type_besoin, count(*) from public.structures group by type_besoin order by type_besoin;

@@ -1,11 +1,11 @@
 -- =====================================================================
 -- accomp : import des structures de l'Aude (annuaire, data·inclusion, FINESS)
--- À coller une seule fois dans l'éditeur SQL de Supabase, après les scripts 01 à 03.
+-- À coller dans l'éditeur SQL de Supabase, après les scripts 01 à 03 et 07 (colonnes modifiee_main et fermee).
 -- Généré par scripts/gen_04_structures.py le 2026-12-04.
 -- Attendu : 388 structures. Par type : droits 234, emploi 98, formation 21, logement 32, mobilite 3.
 -- Par origine : annuaire 170, data-inclusion 189, finess 29.
 -- Par bassin : 7630 135, 7631 153, 7632 56, 7647 44.
--- Ce script peut être relancé : il met à jour les fiches importées sans toucher aux fiches saisies à la main.
+-- Ce script peut être relancé : il met à jour les fiches importées sans toucher aux fiches saisies, corrigées ou retirées à la main.
 -- =====================================================================
 
 begin;
@@ -21,7 +21,7 @@ alter table public.structures
 
 alter table public.structures drop constraint if exists structures_origine_check;
 alter table public.structures add constraint structures_origine_check
-  check (origine in ('manuel', 'annuaire', 'data-inclusion', 'finess'));
+  check (origine in ('manuel', 'annuaire', 'data-inclusion', 'finess', 'recherche', 'sirene'));
 alter table public.structures drop constraint if exists structures_lien_origine_check;
 alter table public.structures add constraint structures_lien_origine_check
   check (lien_origine is null or lien_origine ~* '^https?://');
@@ -439,14 +439,18 @@ from (values
         telephone_accueil, email_accueil, horaires, origine, id_origine, lien_origine, date_maj_origine, source_titre)
 join public.sources s on s.titre = v.source_titre
 on conflict (origine, id_origine) where id_origine is not null do update set
-  nom = excluded.nom, type_besoin = excluded.type_besoin, categorie = excluded.categorie,
+  nom = excluded.nom,
+  type_besoin = case when structures.type_besoin = 'hebergement' then structures.type_besoin else excluded.type_besoin end,
+  categorie = excluded.categorie,
   commune_insee = excluded.commune_insee, adresse = excluded.adresse, lat = excluded.lat, lng = excluded.lng,
   apporte = excluded.apporte, pour_qui = excluded.pour_qui, comment_orienter = excluded.comment_orienter,
   site_web = excluded.site_web, telephone_accueil = excluded.telephone_accueil, email_accueil = excluded.email_accueil,
   horaires = excluded.horaires, lien_origine = excluded.lien_origine, date_maj_origine = excluded.date_maj_origine,
-  date_verification = excluded.date_verification, source_id = excluded.source_id, updated_at = now();
+  date_verification = excluded.date_verification, source_id = excluded.source_id, updated_at = now()
+-- Les fiches corrigées à la main ou retirées (« n'existe plus ») ne sont jamais écrasées.
+where not structures.modifiee_main and not structures.fermee;
 
 -- 4. Contrôle : doit afficher 388
-select count(*) as structures_importees from public.structures where origine <> 'manuel';
+select count(*) as structures_importees from public.structures where origine in ('annuaire', 'data-inclusion', 'finess');
 
 commit;
