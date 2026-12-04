@@ -1,5 +1,5 @@
 // Écran 2 (ordinateur) et écran 3 (téléphone) — Carte de l'emploi.
-import { icon, TYPES } from '../lib/icons.js';
+import { icon, TYPES, TYPES_MASQUES_PAR_DEFAUT } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, SOURCE_CARTE } from '../lib/carte.js';
 
@@ -9,7 +9,7 @@ const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
 export function vueCarte(ref) {
   const idx = index(ref);
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
-  const etat = { bassin: null, selection: null, groupe: null, masques: new Set() };
+  const etat = { bassin: null, selection: null, groupe: null, masques: new Set(TYPES_MASQUES_PAR_DEFAUT) };
 
   const html = `
     <main class="contenu page-carte" id="contenu">

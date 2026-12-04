@@ -20,7 +20,8 @@ const P = {
   formation: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5"/>',
   logement: '<path d="M4 11l8-6 8 6v9H4zM10 20v-5h4v5"/>',
   droits: '<path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/>',
-  mobilite: '<path d="M5 16V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9zM5 12h14M8 19v-3M16 19v-3"/>'
+  mobilite: '<path d="M5 16V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9zM5 12h14M8 19v-3M16 19v-3"/>',
+  hebergement: '<path d="M3 19V7M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.01"/>'
 };
 
 export const ICON_PATHS = P;
@@ -36,5 +37,9 @@ export const TYPES = {
   formation: { label: 'Formation', color: '#A85A14' },
   logement: { label: 'Logement', color: '#1F7A6C' },
   droits: { label: 'Droits et démarches', color: '#6E4FA8' },
-  mobilite: { label: 'Mobilité', color: '#B3406E' }
+  mobilite: { label: 'Mobilité', color: '#B3406E' },
+  hebergement: { label: 'Hébergement temporaire', color: '#5B6B66' }
 };
+
+// Types masqués à l'ouverture de la carte (repères seulement).
+export const TYPES_MASQUES_PAR_DEFAUT = ['hebergement'];
