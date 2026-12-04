@@ -12,3 +12,11 @@ Ce dépôt ne contient que du code et des données publiques. Aucune clé secrè
 - Pour régénérer : `npm install` puis `npm run contours`.
 
 Le rattachement des communes aux bassins n'est pas dans ces fichiers : il est géré dans la base de données.
+
+## Base de données (Supabase)
+
+Scripts SQL dans `supabase/`, à lancer dans l'ordre dans l'éditeur SQL de Supabase (déjà lancés le 4 décembre 2026) :
+
+1. `01_schema_v1.sql` : tables, RLS et droits explicites (rien pour `anon`).
+2. `02_bassins_communes.sql` : 4 bassins BMO et 433 communes (rattachement provisoire par intercommunalité).
+3. `03_bmo_2026.sql` : 159 métiers et 370 lignes de l'enquête BMO 2026 pour l'Aude (France Travail).
