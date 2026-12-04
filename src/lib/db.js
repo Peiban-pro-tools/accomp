@@ -141,6 +141,7 @@ export async function chercherEntreprises(f) {
   const requete = (debut) => {
     let q = supabase.from('entreprises').select(COLONNES_ENTREPRISE, debut === 0 ? { count: 'exact' } : undefined);
     if (f.communes) q = q.in('commune_insee', f.communes);
+    if (f.divisions) q = q.in('division', f.divisions.length ? f.divisions : ['--']);
     if (f.division) q = q.eq('division', f.division);
     else if (f.section) q = q.eq('section', f.section);
     if (f.taille === '10') q = q.in('tranche_effectif', TRANCHES_10);
@@ -168,4 +169,78 @@ export async function compterEntreprises() {
   const [l1, l2] = await Promise.all([1, 2].map((lot) => supabase.from('entreprises').select('siret', { count: 'exact', head: true }).eq('lot', lot)));
   if (l1.error) throw new Error(`Lecture impossible (entreprises) : ${l1.error.message}`);
   return { lot1: l1.count ?? 0, lot2: l2.count ?? 0 };
+}
+
+// ---------------------------------------------------------------- Métiers du BMO ↔ ROME ↔ secteurs (script 11)
+
+async function toutLire(table, colonnes, ordre) {
+  const lignes = [];
+  for (let debut = 0; ; debut += 1000) {
+    const page = verifier(await supabase.from(table).select(colonnes).order(ordre).range(debut, debut + 999), table);
+    lignes.push(...page);
+    if (page.length < 1000) return lignes;
+  }
+}
+
+let cacheLiens = null;
+// metierRomes : code BMO → [{ code, libelle }] ; metierDivisions : code BMO → Set(divisions NAF) ;
+// divisionMetiers : division NAF → Set(codes BMO). Rapprochement indicatif (FAP 2021 DARES, ROME 4.0 France Travail).
+export async function chargerLiensMetiers() {
+  if (cacheLiens) return cacheLiens;
+  const [faps, romes, secteurs] = await Promise.all([
+    toutLire('fap_rome', 'fap_code, rome_code', 'fap_code'),
+    toutLire('rome', 'code, libelle', 'code'),
+    toutLire('rome_naf', 'rome_code, division', 'rome_code')
+  ]);
+  const libelle = new Map(romes.map((r) => [r.code, r.libelle]));
+  const divisionsDeRome = new Map();
+  for (const s of secteurs) {
+    if (!divisionsDeRome.has(s.rome_code)) divisionsDeRome.set(s.rome_code, new Set());
+    divisionsDeRome.get(s.rome_code).add(s.division);
+  }
+  const metierRomes = new Map();
+  const metierDivisions = new Map();
+  const divisionMetiers = new Map();
+  for (const { fap_code: f, rome_code: r } of faps) {
+    if (!metierRomes.has(f)) { metierRomes.set(f, []); metierDivisions.set(f, new Set()); }
+    metierRomes.get(f).push({ code: r, libelle: libelle.get(r) || r });
+    for (const d of divisionsDeRome.get(r) || []) {
+      metierDivisions.get(f).add(d);
+      if (!divisionMetiers.has(d)) divisionMetiers.set(d, new Set());
+      divisionMetiers.get(d).add(f);
+    }
+  }
+  cacheLiens = { metierRomes, metierDivisions, divisionMetiers, romeDivisions: divisionsDeRome };
+  return cacheLiens;
+}
+
+// ---------------------------------------------------------------- Coordonnées des entreprises (script 12, privé)
+
+export const CHAMPS_COORDONNEES = ['telephone', 'courriel', 'site_web', 'adresse_recrutement', 'interlocuteur_nom',
+  'interlocuteur_fonction', 'interlocuteur_telephone', 'interlocuteur_courriel', 'note'];
+
+// SIRET des entreprises déjà renseignées (pour cercler leurs pastilles).
+export async function siretsRenseignes() {
+  const lignes = await toutLire('entreprises_coordonnees', 'siret', 'siret');
+  return new Set(lignes.map((l) => l.siret));
+}
+
+export async function lireCoordonnees(siret) {
+  const res = await supabase.from('entreprises_coordonnees').select(`id, siret, updated_at, ${CHAMPS_COORDONNEES.join(', ')}`).eq('siret', siret).limit(1);
+  return verifier(res, 'entreprises_coordonnees')[0] || null;
+}
+
+// Ajoute ou modifie (une seule fiche de coordonnées par entreprise).
+export async function enregistrerCoordonnees(siret, champs, id = null) {
+  const valeurs = Object.fromEntries(CHAMPS_COORDONNEES.map((k) => [k, champs[k]?.trim() || null]));
+  const res = id
+    ? await supabase.from('entreprises_coordonnees').update(valeurs).eq('id', id).select()
+    : await supabase.from('entreprises_coordonnees').insert({ siret, ...valeurs }).select();
+  const ligne = verifier(res, 'entreprises_coordonnees')[0];
+  if (!ligne) throw new Error("L'enregistrement n'a pas été accepté.");
+  return ligne;
+}
+
+export async function effacerCoordonnees(id) {
+  verifier(await supabase.from('entreprises_coordonnees').delete().eq('id', id).select('id'), 'entreprises_coordonnees');
 }

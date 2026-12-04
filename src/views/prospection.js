@@ -1,9 +1,9 @@
 // Prospection : entreprises de l'Aude (base Sirene) sur la même carte que la Carte de l'emploi.
 // Rien n'est affiché tant qu'on n'a pas choisi un secteur, une commune ou un nom.
 import { icon, TYPES } from '../lib/icons.js';
-import { esc, nombre, index } from '../lib/outils.js';
+import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE } from '../lib/carte.js';
-import { chargerNaf, chercherEntreprises, compterEntreprises } from '../lib/db.js';
+import { chargerNaf, chercherEntreprises, compterEntreprises, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -24,12 +24,34 @@ const GROUPES_TAILLE = [
 const dateFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '');
 const effectif = (e) => (e.tranche_effectif ? `${TRANCHES[e.tranche_effectif] || e.tranche_effectif}${e.annee_effectif ? ` (${e.annee_effectif})` : ''}` : 'Effectif non connu');
 
-export function vueProspection(ref) {
+// Champs du formulaire de coordonnées : [nom, libellé, type, aide]
+const FORMULAIRE = [
+  ['telephone', "Téléphone de l'entreprise", 'tel', ''],
+  ['courriel', 'Courriel', 'email', ''],
+  ['site_web', 'Site web', 'text', 'https://…'],
+  ['adresse_recrutement', 'Adresse pour les candidatures', 'text', 'Si elle diffère de l\'adresse Sirene'],
+  ['interlocuteur_nom', "Nom de l'interlocuteur", 'text', ''],
+  ['interlocuteur_fonction', 'Fonction', 'text', 'Ex. : responsable RH, gérant'],
+  ['interlocuteur_telephone', 'Ligne directe', 'tel', ''],
+  ['interlocuteur_courriel', "Courriel de l'interlocuteur", 'email', '']
+];
+const COURRIEL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+export function vueProspection(ref, params = {}) {
   const idx = index(ref);
+  // Métiers du BMO (code → libellé, projets dans toute l'Aude), pour le filtre « Métier ».
+  const metiersBmo = new Map();
+  for (const l of ref.bmo) {
+    const m = metiersBmo.get(l.metier_code) || { code: l.metier_code, libelle: l.metiers?.libelle || l.metier_code, projets: 0 };
+    m.projets += l.projets || 0;
+    metiersBmo.set(l.metier_code, m);
+  }
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
   const communesTriees = [...ref.communes].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const etat = {
-    bassin: null, commune: '', section: '', division: '', taille: '', inconnus: false, texte: '',
+    bassin: ORDRE.includes(params.bassin) ? params.bassin : null, commune: '', section: '', division: '', taille: '', inconnus: false, texte: '',
+    metier: metiersBmo.has(params.metier) ? params.metier : '', liens: null, renseignees: new Set(), coordonnees: new Map(),
+    edition: null, enregistrement: false, effacer: false, erreurCoord: '',
     structures: false, resultats: null, total: 0, recherche: 0, chargement: false, erreur: '',
     selection: null, liste: null, affichees: PAR_PAGE, naf: null, comptes: null
   };
@@ -50,6 +72,7 @@ export function vueProspection(ref) {
         <form class="filtre-ligne filtres-prospection" data-action="chercher" role="search" aria-label="Rechercher des entreprises">
           <span class="filtre-libelle">Chercher</span>
           <label class="choix"><span class="visuellement-cache">Commune</span><select name="commune" id="p-commune"></select></label>
+          <label class="choix"><span class="visuellement-cache">Métier qui recrute (BMO)</span><select name="metier" id="p-metier"><option value="">Tous les métiers (BMO)</option></select></label>
           <label class="choix"><span class="visuellement-cache">Secteur</span><select name="section" id="p-section"><option value="">Tous les secteurs</option></select></label>
           <label class="choix"><span class="visuellement-cache">Activité</span><select name="division" id="p-division" disabled><option value="">Toutes les activités</option></select></label>
           <label class="choix"><span class="visuellement-cache">Taille</span>
@@ -76,7 +99,7 @@ export function vueProspection(ref) {
       </div>
     </main>`;
 
-  const criteres = () => Boolean(etat.commune || etat.section || etat.division || etat.texte.length >= 3);
+  const criteres = () => Boolean(etat.commune || etat.metier || etat.section || etat.division || etat.texte.length >= 3);
   const nomZone = () => (etat.commune ? idx.nomCommune.get(etat.commune) : etat.bassin ? idx.bassin.get(etat.bassin)?.nom_affiche : "Toute l'Aude");
   const entreprise = (siret) => etat.resultats?.find((e) => e.siret === siret);
   const structure = (id) => ref.structures.find((s) => s.id === id);
@@ -107,7 +130,7 @@ export function vueProspection(ref) {
     const r = etat.resultats || [];
     const reparti = GROUPES_TAILLE.map((g) => ({ ...g, n: r.filter((e) => g.codes.includes(e.tranche_effectif)).length }));
     const inconnus = r.filter((e) => !e.tranche_effectif).length;
-    const secteur = etat.division ? libelleNaf(etat.division) : etat.section ? libelleNaf(etat.section) : '';
+    const secteur = [etat.metier ? metiersBmo.get(etat.metier)?.libelle : '', etat.division ? libelleNaf(etat.division) : etat.section ? libelleNaf(etat.section) : ''].filter(Boolean).join(' · ');
     return `
       <span class="sur-titre">${esc(nomZone())}${secteur ? ` · ${esc(secteur)}` : ''}</span>
       <h2>${nombre(etat.total)} entreprise${etat.total > 1 ? 's' : ''}</h2>
@@ -119,6 +142,7 @@ export function vueProspection(ref) {
       </div>` : '<p class="aide">Aucune entreprise ne correspond. Élargissez la zone ou le secteur.</p>'}
       <ul class="liste-groupe">${r.slice(0, etat.affichees).map(ligneEntreprise).join('')}</ul>
       ${r.length > etat.affichees ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="plus">Afficher ${nombre(Math.min(PAR_PAGE, r.length - etat.affichees))} de plus</button>` : ''}
+      ${etat.metier ? `<p class="petite-note">Métier « ${esc(metiersBmo.get(etat.metier)?.libelle)} » : entreprises des secteurs où s'exercent ses métiers ROME (${esc((etat.liens?.metierRomes.get(etat.metier) || []).map((r) => r.code).join(', '))}). Rapprochement indicatif : une entreprise du secteur n'emploie pas forcément ce métier.</p>` : ''}
       <p class="petite-note">Classées de la plus grande à la plus petite. Source : base Sirene (INSEE). Effectif = tranche déclarée, souvent de l'année n-2.</p>`;
   }
 
@@ -134,15 +158,76 @@ export function vueProspection(ref) {
       <div class="rubrique"><strong>Effectif</strong><span>${esc(effectif(e))}</span></div>
       <div class="rubrique rubrique-contacts"><strong>Adresse</strong><span>${esc(e.adresse || '[à venir]')}</span>${e.lat == null ? '<span class="horaires">Position inconnue : placée au centre de la commune.</span>' : ''}</div>
       <div class="rubrique"><strong>Établissement</strong><span>${e.siege ? 'Siège de l\'entreprise' : 'Établissement secondaire'}${e.ess ? ' · Économie sociale et solidaire' : ''}${e.date_creation ? ` · créé le ${esc(dateFr(e.date_creation))}` : ''}</span></div>
+      ${htmlCoordonnees(e)}
+      ${htmlMetiersSecteur(e, b)}
       <div class="rubrique rubrique-contacts"><strong>Pour aller plus loin</strong>
         <a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${esc(e.siret)}" target="_blank" rel="noopener">Fiche sur l'Annuaire des entreprises</a>
         <a href="https://www.google.com/search?q=${recherche}" target="_blank" rel="noopener">Chercher un site ou un téléphone</a>
       </div>
-      <p class="petite-note">Source : base Sirene (INSEE)${e.date_maj_sirene ? `, mise à jour du ${esc(dateFr(e.date_maj_sirene))}` : ''}. SIRET ${esc(e.siret)}. Pas de contact dans Sirene : à compléter après échange.</p>
+      <p class="petite-note">Source : base Sirene (INSEE)${e.date_maj_sirene ? `, mise à jour du ${esc(dateFr(e.date_maj_sirene))}` : ''}. SIRET ${esc(e.siret)}.</p>
       <div class="fiche-actions">
-        <a class="bouton" href="#/bientot/contact">Noter un contact</a>
         ${etat.liste ? '<button type="button" class="bouton bouton-secondaire" data-action="retour-liste">Retour à la liste</button>' : ''}
       </div>`;
+  }
+
+  // Métiers du BMO du bassin de l'entreprise dont un métier ROME s'exerce dans son secteur (division NAF).
+  function htmlMetiersSecteur(e, bassin) {
+    if (!etat.liens) return '<div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong><span>Chargement…</span></div>';
+    const codes = etat.liens.divisionMetiers.get(e.division) || new Set();
+    const lignes = chiffresBmo(ref, bassin?.code || null);
+    const projets = new Map();
+    for (const l of ref.bmo) {
+      if (bassin && l.bassin_code !== bassin.code) continue;
+      if (codes.has(l.metier_code) && l.projets) projets.set(l.metier_code, (projets.get(l.metier_code) || 0) + l.projets);
+    }
+    const liste = [...projets].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    // ROME du métier qui s'exercent dans le secteur de l'entreprise
+    const romesDuSecteur = (code) => (etat.liens.metierRomes.get(code) || []).filter((r) => etat.liens.romeDivisions.get(r.code)?.has(e.division));
+    return `<div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong>
+      ${liste.length ? `<ol class="metiers">${liste.map(([code, n]) => `<li><span>${etat.metier === code ? '<b>' : ''}${esc(metiersBmo.get(code)?.libelle || code)}${etat.metier === code ? '</b>' : ''}<span class="saison">ROME ${esc(romesDuSecteur(code).map((r) => r.code).slice(0, 4).join(', '))}</span></span><span class="nb">${nombre(n)}</span></li>`).join('')}</ol>
+      <span class="horaires">Projets de recrutement BMO 2026, ${esc(bassin?.nom_affiche || "toute l'Aude")}. Rapprochement indicatif par les codes ROME (DARES, France Travail) : l'entreprise n'emploie pas forcément ces métiers.</span>`
+      : `<span>Aucun métier du BMO publié pour ce secteur dans ce bassin${lignes.masques ? ' (certains chiffres ne sont pas publiés)' : ''}.</span>`}
+    </div>`;
+  }
+
+  function htmlCoordonnees(e) {
+    if (etat.edition === e.siret) {
+      // Après une erreur, on garde ce qui a été tapé.
+      const c = etat.brouillon || etat.coordonnees.get(e.siret) || {};
+      return `<form class="form-fiche formulaire-fiche" data-action="coordonnees" novalidate>
+        <strong class="sur-titre">Coordonnées</strong>
+        ${etat.erreurCoord ? `<p class="message-erreur" role="alert">${esc(etat.erreurCoord)}</p>` : ''}
+        ${FORMULAIRE.map(([k, l, t, aide]) => `<label class="champ"><span>${esc(l)}</span><input name="${k}" type="${t}" value="${esc(c[k] || '')}" placeholder="${esc(aide)}" maxlength="${k.includes('courriel') ? 200 : k === 'site_web' || k === 'adresse_recrutement' ? 300 : 120}"></label>`).join('')}
+        <label class="champ"><span>Note (500 caractères au plus)</span><textarea name="note" rows="3" maxlength="500">${esc(c.note || '')}</textarea></label>
+        <p class="petite-note">Le nom et la ligne directe d'une personne sont des données personnelles : notez seulement ce qui sert, et effacez-les quand ils ne servent plus.</p>
+        <div class="fiche-actions">
+          <button type="submit" class="bouton"${etat.enregistrement ? ' disabled' : ''}>${etat.enregistrement ? 'Enregistrement…' : 'Enregistrer'}</button>
+          <button type="button" class="bouton bouton-secondaire" data-action="coord-annuler">Annuler</button>
+        </div>
+      </form>`;
+    }
+    const c = etat.coordonnees.get(e.siret);
+    if (etat.renseignees.has(e.siret) && !c) return '<div class="rubrique"><strong>Coordonnées</strong><span>Chargement…</span></div>';
+    if (!c) {
+      return `<div class="rubrique"><strong>Coordonnées</strong><span>Pas de contact dans Sirene.</span>
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="coord-modifier">Ajouter les coordonnées</button></div>`;
+    }
+    const lien = (v, type) => (type === 'tel' ? `<a href="tel:${esc(v.replace(/[^+\d]/g, ''))}">${esc(v)}</a>` : type === 'mail' ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`);
+    const interlocuteur = [c.interlocuteur_nom, c.interlocuteur_fonction].filter(Boolean).join(', ');
+    return `<div class="rubrique rubrique-contacts"><strong>Coordonnées</strong>
+      ${c.telephone ? lien(c.telephone, 'tel') : ''}${c.courriel ? lien(c.courriel, 'mail') : ''}${c.site_web ? lien(c.site_web, 'web') : ''}
+      ${c.adresse_recrutement ? `<span>Candidatures : ${esc(c.adresse_recrutement)}</span>` : ''}
+      ${interlocuteur ? `<span>Interlocuteur : ${esc(interlocuteur)}</span>` : ''}
+      ${c.interlocuteur_telephone ? lien(c.interlocuteur_telephone, 'tel') : ''}${c.interlocuteur_courriel ? lien(c.interlocuteur_courriel, 'mail') : ''}
+      ${c.note ? `<span class="note-libre">${esc(c.note)}</span>` : ''}
+      <span class="horaires">Noté par vous${c.updated_at ? `, mis à jour le ${esc(dateFr(c.updated_at))}` : ''}.</span>
+      <div class="fiche-actions">
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="coord-modifier">Modifier</button>
+        ${etat.effacer
+          ? '<button type="button" class="bouton bouton-danger bouton-petit" data-action="coord-effacer-oui">Confirmer l\'effacement</button><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="coord-effacer-non">Garder</button>'
+          : '<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="coord-effacer">Effacer</button>'}
+      </div>
+    </div>`;
   }
 
   function htmlStructure(s) {
@@ -189,7 +274,8 @@ export function vueProspection(ref) {
       const filtres = racine.querySelector('.filtres');
       const page = racine.querySelector('.page-prospection');
       const form = racine.querySelector('form[data-action="chercher"]');
-      const plein = installerPleinEcran(racine, page, filtres);
+      // Échap ne quitte pas le plein écran pendant la saisie des coordonnées.
+      const plein = installerPleinEcran(racine, page, filtres, () => !etat.edition);
       let carte = null;
       let minuterie = null;
       let detruit = false;
@@ -202,6 +288,12 @@ export function vueProspection(ref) {
         if (etat.commune && !liste.some((c) => c.code_insee === etat.commune)) etat.commune = '';
         form.commune.innerHTML = '<option value="">Toutes les communes</option>'
           + liste.map((c) => `<option value="${esc(c.code_insee)}"${c.code_insee === etat.commune ? ' selected' : ''}>${esc(c.nom)}</option>`).join('');
+      }
+      function remplirMetiers() {
+        const avecLien = [...metiersBmo.values()].filter((m) => etat.liens?.metierDivisions.get(m.code)?.size)
+          .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'));
+        form.metier.innerHTML = '<option value="">Tous les métiers (BMO)</option>'
+          + avecLien.map((m) => `<option value="${esc(m.code)}"${m.code === etat.metier ? ' selected' : ''}>${esc(m.libelle)} (${nombre(m.projets)} projets)</option>`).join('');
       }
       function remplirNaf() {
         if (!etat.naf) return;
@@ -233,9 +325,52 @@ export function vueProspection(ref) {
       }
 
       function ouvrir(ch) {
+        if ('selection' in ch && ch.selection !== etat.selection) Object.assign(etat, { edition: null, effacer: false, erreurCoord: '' });
         Object.assign(etat, ch);
         maj();
         fiche.scrollTop = 0;
+        const siret = etat.selection;
+        if (siret && etat.renseignees.has(siret) && !etat.coordonnees.has(siret)) {
+          lireCoordonnees(siret).then((c) => { if (c) etat.coordonnees.set(siret, c); if (!detruit && etat.selection === siret) maj(); })
+            .catch((e) => { etat.erreur = `Coordonnées illisibles : ${e.message}`; if (!detruit) maj(); });
+        }
+      }
+
+      async function enregistrer(f) {
+        const siret = etat.selection;
+        const valeurs = Object.fromEntries(CHAMPS_COORDONNEES.map((k) => [k, f.elements[k]?.value.trim() || '']));
+        if (valeurs.site_web && !/^https?:\/\//i.test(valeurs.site_web)) valeurs.site_web = `https://${valeurs.site_web}`;
+        const mauvais = ['courriel', 'interlocuteur_courriel'].find((k) => valeurs[k] && !COURRIEL.test(valeurs[k]));
+        etat.brouillon = valeurs;
+        if (mauvais) { etat.erreurCoord = 'Adresse de courriel incomplète (il manque @ ou le domaine).'; maj(); fiche.querySelector(`[name="${mauvais}"]`)?.focus(); return; }
+        if (!Object.values(valeurs).some(Boolean)) { etat.erreurCoord = 'Remplissez au moins un champ.'; return maj(); }
+        etat.enregistrement = true; etat.erreurCoord = ''; maj();
+        try {
+          const ligne = await enregistrerCoordonnees(siret, valeurs, etat.coordonnees.get(siret)?.id || null);
+          etat.coordonnees.set(siret, ligne);
+          etat.renseignees.add(siret);
+          carte.marquerRenseignee(siret, true);
+          Object.assign(etat, { edition: null, enregistrement: false, brouillon: null });
+        } catch (e) {
+          Object.assign(etat, { enregistrement: false, erreurCoord: `Enregistrement impossible : ${e.message}` });
+        }
+        if (!detruit) maj();
+      }
+
+      async function effacer() {
+        const siret = etat.selection;
+        const c = etat.coordonnees.get(siret);
+        if (!c) return;
+        try {
+          await effacerCoordonnees(c.id);
+          etat.coordonnees.delete(siret);
+          etat.renseignees.delete(siret);
+          carte.marquerRenseignee(siret, false);
+          etat.effacer = false;
+        } catch (e) {
+          etat.erreur = `Effacement impossible : ${e.message}`;
+        }
+        if (!detruit) maj();
       }
 
       function maj() {
@@ -245,7 +380,7 @@ export function vueProspection(ref) {
         const n = etat.resultats?.length || 0;
         racine.querySelector('#encart-nb').textContent = !criteres() ? 'Choisissez un secteur ou une commune'
           : etat.chargement ? 'Recherche…' : `${nombre(n)} entreprise${n > 1 ? 's' : ''} sur la carte`;
-        racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
+        racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.metier ? metiersBmo.get(etat.metier)?.libelle : '', etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
         fiche.classList.toggle('zone', !criteres() && !etat.selection && !etat.liste);
         fiche.classList.toggle('resultats', criteres() && !etat.selection && !etat.liste);
         fiche.innerHTML = htmlFiche();
@@ -263,10 +398,12 @@ export function vueProspection(ref) {
         etat.chargement = true; maj();
         const communes = etat.commune ? [etat.commune] : etat.bassin ? ref.communes.filter((c) => c.bassin_code === etat.bassin).map((c) => c.code_insee) : null;
         try {
-          const r = await chercherEntreprises({ communes, section: etat.section, division: etat.division, taille: etat.taille, inconnus: etat.inconnus, texte: etat.texte.length >= 3 ? etat.texte : '' });
+          if (etat.metier && !etat.liens) etat.liens = await chargerLiensMetiers();
+          const divisions = etat.metier ? [...(etat.liens.metierDivisions.get(etat.metier) || [])] : null;
+          const r = await chercherEntreprises({ communes, divisions, section: etat.section, division: etat.division, taille: etat.taille, inconnus: etat.inconnus, texte: etat.texte.length >= 3 ? etat.texte : '' });
           if (numero !== etat.recherche || detruit) return; // une recherche plus récente est en cours
           Object.assign(etat, { resultats: r.lignes, total: r.total, chargement: false });
-          carte.entreprises(r.lignes);
+          carte.entreprises(r.lignes, etat.renseignees);
           maj();
           carte.cadrerEntreprises();
         } catch (e) {
@@ -297,6 +434,11 @@ export function vueProspection(ref) {
         if (action === 'fermer') return ouvrir(etat.selection && etat.liste ? { selection: null } : { selection: null, liste: null });
         if (action === 'retour-liste') return ouvrir({ selection: null });
         if (action === 'plus') { etat.affichees += PAR_PAGE; return maj(); }
+        if (action === 'coord-modifier') { Object.assign(etat, { edition: etat.selection, effacer: false, erreurCoord: '', brouillon: null }); maj(); fiche.querySelector('input')?.focus(); return; }
+        if (action === 'coord-annuler') { Object.assign(etat, { edition: null, erreurCoord: '', brouillon: null }); return maj(); }
+        if (action === 'coord-effacer') { etat.effacer = true; return maj(); }
+        if (action === 'coord-effacer-non') { etat.effacer = false; return maj(); }
+        if (action === 'coord-effacer-oui') return effacer();
         if (action === 'structures') { etat.structures = !etat.structures; return maj(); }
         if (action === 'toute-aude') return choisirBassin(null);
         if (action === 'plein-ecran') {
@@ -312,8 +454,9 @@ export function vueProspection(ref) {
       };
       const surChangement = (e) => {
         const f = e.target;
-        if (!form.contains(f)) return;
+        if (!form.contains(f)) return; // les champs de la fiche ne relancent pas la recherche
         if (f.name === 'texte') return; // le nom est cherché pendant la frappe (voir surSaisie)
+        if (f.name === 'metier') etat.metier = f.value;
         if (f.name === 'section') { etat.section = f.value; etat.division = ''; remplirNaf(); }
         if (f.name === 'division') etat.division = f.value;
         if (f.name === 'commune') etat.commune = f.value;
@@ -322,7 +465,7 @@ export function vueProspection(ref) {
         chercher();
       };
       const surSaisie = (e) => {
-        if (e.target.name !== 'texte') return;
+        if (e.target.name !== 'texte' || !form.contains(e.target)) return;
         clearTimeout(minuterie);
         minuterie = setTimeout(() => {
           const t = e.target.value.trim();
@@ -331,7 +474,10 @@ export function vueProspection(ref) {
           if ((t.length >= 3 ? t : '') !== avant) chercher();
         }, 400);
       };
-      const surEnvoi = (e) => { if (e.target === form) e.preventDefault(); };
+      const surEnvoi = (e) => {
+        if (e.target === form) e.preventDefault();
+        if (e.target.matches('form[data-action="coordonnees"]')) { e.preventDefault(); enregistrer(e.target); }
+      };
 
       racine.addEventListener('click', surClic);
       racine.addEventListener('change', surChangement);
@@ -343,6 +489,10 @@ export function vueProspection(ref) {
 
       chargerNaf().then((naf) => { etat.naf = naf; remplirNaf(); if (!detruit) maj(); })
         .catch((e) => { etat.erreur = `Nomenclature indisponible : ${e.message}. Le script 09 a-t-il été lancé ?`; if (!detruit) maj(); });
+      chargerLiensMetiers().then((l) => { etat.liens = l; remplirMetiers(); if (!detruit) { maj(); if (etat.metier) chercher(); } })
+        .catch((e) => { etat.erreur = `Lien métiers indisponible : ${e.message}. Le script 11 a-t-il été lancé ?`; if (!detruit) maj(); });
+      siretsRenseignes().then((s) => { etat.renseignees = s; if (!detruit && etat.resultats) { carte.entreprises(etat.resultats, s); maj(); } })
+        .catch(() => {});
       compterEntreprises().then((c) => { etat.comptes = c; if (!detruit && !criteres()) maj(); })
         .catch(() => { etat.comptes = { lot1: 0, lot2: 0 }; if (!detruit) maj(); });
 

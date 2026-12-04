@@ -24,11 +24,11 @@ const PLAN_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSIO
   + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png'
   + '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
 
-function iconePastille(type, choisie) {
+function iconePastille(type, choisie, renseignee = false) {
   const couleur = type === 'entreprise' ? COULEUR_ENTREPRISE : TYPES[type].color;
   return L.divIcon({
     className: 'pastille-leaflet',
-    html: `<span class="pastille${choisie ? ' choisie' : ''}" style="background:${couleur}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[type]}</svg></span>`,
+    html: `<span class="pastille${choisie ? ' choisie' : ''}${renseignee ? ' renseignee' : ''}" style="background:${couleur}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[type]}</svg></span>`,
     iconSize: [30, 30], iconAnchor: [15, 15]
   });
 }
@@ -154,14 +154,17 @@ export function creerCarte(conteneur, options) {
   carte.on('zoomend', styleBassins);
 
   // Entreprises : remplacées à chaque recherche. Sans position Sirene, au centre de la commune.
+  // renseignees : SIRET des entreprises dont l'utilisatrice a noté les coordonnées (pastille cerclée).
   const marqueursEntreprises = new Map();
-  function entreprises(liste) {
+  let renseignees = new Set();
+  function entreprises(liste, dejaRenseignees = renseignees) {
+    renseignees = dejaRenseignees;
     marqueursEntreprises.clear();
     for (const e of liste) {
       const pos = e.lat != null ? { lat: Number(e.lat), lng: Number(e.lng) } : centreCommune(e.commune_insee);
       if (!pos) continue;
       const m = L.marker([pos.lat, pos.lng], {
-        icon: iconePastille('entreprise', false), idEntreprise: e.siret, title: `Entreprise : ${e.nom}`,
+        icon: iconePastille('entreprise', false, renseignees.has(e.siret)), idEntreprise: e.siret, title: `Entreprise : ${e.nom}`,
         alt: e.nom, keyboard: true, riseOnHover: true
       });
       m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); surEntreprise(e.siret); });
@@ -179,7 +182,7 @@ export function creerCarte(conteneur, options) {
       visibles.push(m);
     }
     for (const [siret, m] of marqueursEntreprises) {
-      if (siret === selection || siret === selectionCourante) m.setIcon(iconePastille('entreprise', siret === selection));
+      if (siret === selection || siret === selectionCourante) m.setIcon(iconePastille('entreprise', siret === selection, renseignees.has(siret)));
       visibles.push(m);
     }
     groupes.addLayers(visibles);
@@ -212,6 +215,12 @@ export function creerCarte(conteneur, options) {
   }
 
   // Cadre la carte sur les entreprises affichées (sans dépasser le zoom 14 pour garder le repère des rues).
+  // Après une saisie de coordonnées : met à jour le cercle d'une pastille.
+  function marquerRenseignee(siret, oui) {
+    if (oui) renseignees.add(siret); else renseignees.delete(siret);
+    marqueursEntreprises.get(siret)?.setIcon(iconePastille('entreprise', siret === selectionCourante, oui));
+  }
+
   function cadrerEntreprises() {
     if (!marqueursEntreprises.size) return;
     const b = L.latLngBounds([...marqueursEntreprises.values()].map((m) => m.getLatLng()));
@@ -224,7 +233,7 @@ export function creerCarte(conteneur, options) {
   zoomer(null, false);
 
   return {
-    zoomer, filtrer, montrer, entreprises, cadrerEntreprises,
+    zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

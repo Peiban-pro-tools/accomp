@@ -28,7 +28,7 @@ export function chiffresBmo(ref, code) {
     if (l.projets == null) { masques++; continue; }
     total += l.projets;
     const cle = l.metier_code;
-    const m = parMetier.get(cle) || { libelle: l.metiers?.libelle || cle, projets: 0, saisonniers: 0, saisonConnue: true };
+    const m = parMetier.get(cle) || { code: cle, libelle: l.metiers?.libelle || cle, projets: 0, saisonniers: 0, saisonConnue: true };
     m.projets += l.projets;
     // Valeur vide = non publiée : on n'affiche alors pas la part saisonnière.
     if (l.projets_saisonniers == null) m.saisonConnue = false;

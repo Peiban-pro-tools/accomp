@@ -195,7 +195,7 @@ export function vueCarte(ref) {
       <div class="rubrique">
         <strong class="sur-titre">Métiers qui recrutent le plus</strong>
         <ol class="metiers">
-          ${c.top.map((m) => `<li><span>${esc(m.libelle)}${m.saisonConnue && m.saisonniers ? `<span class="saison">dont ${nombre(m.saisonniers)} saisonniers</span>` : ''}</span><span class="nb">${nombre(m.projets)}</span></li>`).join('')}
+          ${c.top.map((m) => `<li><span><a href="#/prospection?metier=${encodeURIComponent(m.code)}${etat.bassin ? `&bassin=${encodeURIComponent(etat.bassin)}` : ''}" title="Voir les entreprises des secteurs de ce métier">${esc(m.libelle)}</a>${m.saisonConnue && m.saisonniers ? `<span class="saison">dont ${nombre(m.saisonniers)} saisonniers</span>` : ''}</span><span class="nb">${nombre(m.projets)}</span></li>`).join('')}
         </ol>
       </div>
       <p class="aide">Cliquez sur un bassin pour zoomer, ou sur une pastille pour ouvrir la fiche de la structure. Le point en mer regroupe les dispositifs sans accueil physique.</p>

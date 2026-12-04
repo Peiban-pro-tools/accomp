@@ -14,7 +14,8 @@ let session = null;
 function lireRoute() {
   const brut = location.hash.replace(/^#\/?/, '') || 'accueil';
   const [chemin, requete = ''] = brut.split('?');
-  return { chemin, q: new URLSearchParams(requete).get('q') || '' };
+  const p = new URLSearchParams(requete);
+  return { chemin, q: p.get('q') || '', params: Object.fromEntries(p) };
 }
 
 function titre(t) { document.title = t ? `${t} · accomp` : 'accomp'; }
@@ -32,7 +33,7 @@ async function afficher() {
     return;
   }
 
-  const { chemin, q } = lireRoute();
+  const { chemin, q, params } = lireRoute();
   let ref;
   try {
     ref = await chargerReference();
@@ -44,7 +45,7 @@ async function afficher() {
   let vue;
   if (chemin === 'accueil') { vue = vueAccueil(ref); titre('Accueil'); }
   else if (chemin === 'carte') { vue = vueCarte(ref); titre("Carte de l'emploi"); }
-  else if (chemin === 'prospection') { vue = vueProspection(ref); titre('Prospection'); }
+  else if (chemin === 'prospection') { vue = vueProspection(ref, params); titre('Prospection'); }
   else if (chemin === 'plus') { vue = vuePlus(); titre('Plus'); }
   else if (chemin.startsWith('bientot/')) { vue = vueBientot(chemin.slice(8), q); titre('Bientôt disponible'); }
   else { location.hash = '#/accueil'; return; }
