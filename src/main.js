@@ -5,6 +5,7 @@ import { miseEnPage, initialiserMenu, basculerMenu } from './lib/mise-en-page.js
 import { vueAccueil } from './views/accueil.js';
 import { vueCarte } from './views/carte.js';
 import { vueProspection } from './views/prospection.js';
+import { themeValide } from './lib/themes.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
 
 const app = document.getElementById('app');
@@ -44,13 +45,18 @@ async function afficher() {
 
   let vue;
   if (chemin === 'accueil') { vue = vueAccueil(ref); titre('Accueil'); }
-  else if (chemin === 'carte') { vue = vueCarte(ref); titre("Carte de l'emploi"); }
-  else if (chemin === 'prospection') { vue = vueProspection(ref, params); titre('Prospection'); }
+  else if (chemin === 'carte') {
+    const theme = themeValide(params.theme);
+    if (theme === 'emploi') { vue = vueProspection(ref, params); titre('Carte · Emploi'); }
+    else { vue = vueCarte(ref, params); titre('Carte · Structures'); }
+  }
+  // Ancienne adresse de la Prospection : même page, thème « Emploi » de la carte.
+  else if (chemin === 'prospection') { location.replace(`#/carte?${new URLSearchParams({ ...params, theme: 'emploi' })}`); return; }
   else if (chemin === 'plus') { vue = vuePlus(); titre('Plus'); }
   else if (chemin.startsWith('bientot/')) { vue = vueBientot(chemin.slice(8), q); titre('Bientôt disponible'); }
   else { location.hash = '#/accueil'; return; }
 
-  app.innerHTML = `<div class="app">${miseEnPage(chemin)}${vue.html}</div>`;
+  app.innerHTML = `<div class="app">${miseEnPage(chemin, chemin === 'carte' ? themeValide(params.theme) : null)}${vue.html}</div>`;
   window.scrollTo(0, 0);
   if (vue.monter) demonter = vue.monter(app);
 }

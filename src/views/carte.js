@@ -1,10 +1,11 @@
-// Écran 2 (ordinateur) et écran 3 (téléphone) — Carte de l'emploi.
+// Écran 2 (ordinateur) et écran 3 (téléphone) — Carte, thème « Structures ».
 import { icon, TYPES, TYPES_MASQUES_PAR_DEFAUT } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, sansAccueil, centreCommune } from '../lib/carte.js';
 import { modifierStructure, retirerStructure, retablirStructure, geocoder } from '../lib/db.js';
 import { COUVERTURE } from '../lib/couverture.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
+import { ligneThemes, ETIQUETTES, lienTheme } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -14,18 +15,22 @@ const ORIGINES = {
 };
 const dateFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '');
 
-export function vueCarte(ref) {
+export function vueCarte(ref, params = {}) {
   const idx = index(ref);
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
   const communesTriees = [...ref.communes].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   // mode : null (fiche ou zone), 'edition', 'retrait', 'retirees'
   // liste : { titre, aide, ids } pour les pastilles regroupées et le point en mer
-  const etat = { bassin: null, selection: null, liste: null, mode: null, message: '', erreur: '', enCours: false, masques: new Set(TYPES_MASQUES_PAR_DEFAUT) };
+  const etat = { bassin: ORDRE.includes(params.bassin) ? params.bassin : null, etiquettes: new Set(), selection: null, liste: null, mode: null, message: '', erreur: '', enCours: false, masques: new Set(TYPES_MASQUES_PAR_DEFAUT) };
+
+  const parEtiquette = (k) => ref.structures.filter((s) => (s.etiquettes || []).includes(k)).length;
+  // Étiquettes choisies : on garde les structures qui en ont au moins une (aucune choisie = toutes).
+  const garder = () => (etat.etiquettes.size ? (s) => (s.etiquettes || []).some((e) => etat.etiquettes.has(e)) : null);
 
   const html = `
     <main class="contenu page-carte" id="contenu">
       <header class="entete-carte">
-        <h1>Carte de l'emploi</h1>
+        <h1>Carte</h1>
         <span class="mention">Limites des bassins provisoires (par intercommunalité) · chiffres : enquête BMO 2026, France Travail</span>
       </header>
       <div class="filtres">
@@ -35,6 +40,7 @@ export function vueCarte(ref) {
           <label for="qm" class="visuellement-cache">Rechercher</label>
           <input id="qm" name="q" type="search" placeholder="Structure, métier, sigle…" autocomplete="off">
         </form>
+        ${ligneThemes('structures', etat.bassin)}
         <div class="filtre-ligne" role="group" aria-label="Zoom">
           <span class="filtre-libelle">Zoom</span>
           <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
@@ -43,6 +49,10 @@ export function vueCarte(ref) {
         <div class="filtre-ligne" role="group" aria-label="Types de besoins affichés">
           <span class="filtre-libelle">Besoins</span>
           ${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="pilule pilule-type" data-type="${k}" aria-pressed="true"><span class="rond" style="background:${t.color}"></span>${esc(t.label)}</button>`).join('')}
+        </div>
+        <div class="filtre-ligne" role="group" aria-label="Filtrer par étiquette">
+          <span class="filtre-libelle">Filtrer</span>
+          ${Object.entries(ETIQUETTES).map(([k, l]) => `<button type="button" class="pilule pilule-etiquette" data-etiquette="${k}" aria-pressed="false">${esc(l)}<small>${nombre(parEtiquette(k))}</small></button>`).join('')}
         </div>
       </div>
       <div class="zone-carte">
@@ -61,10 +71,11 @@ export function vueCarte(ref) {
 
   // Pastilles de la zone (les dispositifs sans accueil physique sont comptés à part, dans le point en mer).
   function structuresVisibles() {
-    return ref.structures.filter((s) => !sansAccueil(s) && !etat.masques.has(s.type_besoin)
+    const g = garder();
+    return ref.structures.filter((s) => !sansAccueil(s) && !etat.masques.has(s.type_besoin) && (!g || g(s))
       && (!etat.bassin || idx.bassinDeCommune.get(s.commune_insee) === etat.bassin));
   }
-  const listeMer = () => ref.structures.filter((s) => sansAccueil(s) && !etat.masques.has(s.type_besoin));
+  const listeMer = () => { const g = garder(); return ref.structures.filter((s) => sansAccueil(s) && !etat.masques.has(s.type_besoin) && (!g || g(s))); };
   const nomZone = () => (etat.bassin ? idx.bassin.get(etat.bassin)?.nom_affiche : "Toute l'Aude");
   const messages = () => `${etat.message ? `<p class="message-ok" role="status">${esc(etat.message)}</p>` : ''}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : ''}`;
   const haut = (gauche, libelleFermer) => `
@@ -94,6 +105,7 @@ export function vueCarte(ref) {
       ${haut(`<span class="badge" style="background:${t.color}">${esc(t.label)}</span>`, 'Fermer la fiche')}
       ${messages()}
       <div><h2>${esc(s.nom)}</h2><span class="sous-titre">${s.categorie ? `${esc(s.categorie)} · ` : ''}${lieu}</span></div>
+      ${(s.etiquettes || []).length ? `<div class="etiquettes">${s.etiquettes.map((e) => `<span class="etiquette">${esc(ETIQUETTES[e] || e)}</span>`).join('')}</div>` : ''}
       <div class="rubrique"><strong>Ce qu'elle apporte</strong><span>${champ(s.apporte)}</span></div>
       <div class="rubrique rubrique-pour-qui"><strong>Pour qui</strong><span>${champ(s.pour_qui)}</span></div>
       <div class="rubrique"><strong>Comment orienter</strong><span>${champ(s.comment_orienter)}</span></div>
@@ -118,6 +130,9 @@ export function vueCarte(ref) {
           <select name="type_besoin">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}"${k === s.type_besoin ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
         </label>
         ${ligne('categorie', 'Catégorie', s.categorie, 'text', 'maxlength="150"')}
+        <fieldset class="champ cases-etiquettes"><legend>Étiquettes (filtres de la carte)</legend>
+          ${Object.entries(ETIQUETTES).map(([k, l]) => `<label class="case"><input type="checkbox" name="etiquettes" value="${k}"${(s.etiquettes || []).includes(k) ? ' checked' : ''}>${esc(l)}</label>`).join('')}
+        </fieldset>
         <label class="case"><input type="checkbox" name="sans_accueil_physique"${s.sans_accueil_physique ? ' checked' : ''}>Sans accueil physique (aide, plateforme, numéro national)</label>
         <label class="champ">Commune
           <select name="commune_insee"><option value="">Aucune</option>${communesTriees.map((c) => `<option value="${esc(c.code_insee)}"${c.code_insee === s.commune_insee ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}</select>
@@ -195,7 +210,7 @@ export function vueCarte(ref) {
       <div class="rubrique">
         <strong class="sur-titre">Métiers qui recrutent le plus</strong>
         <ol class="metiers">
-          ${c.top.map((m) => `<li><span><a href="#/prospection?metier=${encodeURIComponent(m.code)}${etat.bassin ? `&bassin=${encodeURIComponent(etat.bassin)}` : ''}" title="Voir les entreprises des secteurs de ce métier">${esc(m.libelle)}</a>${m.saisonConnue && m.saisonniers ? `<span class="saison">dont ${nombre(m.saisonniers)} saisonniers</span>` : ''}</span><span class="nb">${nombre(m.projets)}</span></li>`).join('')}
+          ${c.top.map((m) => `<li><span><a href="${lienTheme('emploi', etat.bassin)}&metier=${encodeURIComponent(m.code)}" title="Voir les entreprises des secteurs de ce métier">${esc(m.libelle)}</a>${m.saisonConnue && m.saisonniers ? `<span class="saison">dont ${nombre(m.saisonniers)} saisonniers</span>` : ''}</span><span class="nb">${nombre(m.projets)}</span></li>`).join('')}
         </ol>
       </div>
       <p class="aide">Cliquez sur un bassin pour zoomer, ou sur une pastille pour ouvrir la fiche de la structure. Le point en mer regroupe les dispositifs sans accueil physique.</p>
@@ -270,14 +285,17 @@ export function vueCarte(ref) {
       function maj() {
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-pressed', String(!etat.masques.has(b.dataset.type))));
+        racine.querySelectorAll('[data-etiquette]').forEach((b) => b.setAttribute('aria-pressed', String(etat.etiquettes.has(b.dataset.etiquette))));
+        // Le thème suit le bassin choisi.
+        racine.querySelectorAll('.pilule-theme[href]').forEach((a) => { a.href = lienTheme(new URLSearchParams(a.getAttribute('href').split('?')[1]).get('theme'), etat.bassin); });
         racine.querySelector('#encart-nom').textContent = nomZone();
         const nbTypes = Object.keys(TYPES).length - etat.masques.size;
-        racine.querySelector('#resume-filtres').textContent = `${nomZone()} · ${nbTypes} besoin${nbTypes > 1 ? 's' : ''} sur ${Object.keys(TYPES).length}`;
+        racine.querySelector('#resume-filtres').textContent = `${nomZone()} · ${nbTypes} besoin${nbTypes > 1 ? 's' : ''} sur ${Object.keys(TYPES).length}${etat.etiquettes.size ? ` · ${[...etat.etiquettes].map((e) => ETIQUETTES[e]).join(', ')}` : ''}`;
         const n = structuresVisibles().length;
         racine.querySelector('#encart-nb').textContent = n ? `${nombre(n)} structure${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}` : 'Aucune structure enregistrée [à venir]';
         fiche.classList.toggle('zone', !etat.selection && !etat.liste && !etat.mode);
         fiche.innerHTML = htmlFiche();
-        carte.filtrer(etat.masques, etat.selection, Boolean(etat.liste?.mer));
+        carte.filtrer(etat.masques, etat.selection, Boolean(etat.liste?.mer), garder());
       }
 
       async function enregistrer(form) {
@@ -288,7 +306,8 @@ export function vueCarte(ref) {
           commune_insee: form.elements.commune_insee.value || null, adresse: val('adresse'), apporte: val('apporte'),
           pour_qui: val('pour_qui'), comment_orienter: val('comment_orienter'), telephone_accueil: val('telephone_accueil'),
           email_accueil: val('email_accueil'), site_web: val('site_web'), horaires: val('horaires'),
-          sans_accueil_physique: form.elements.sans_accueil_physique.checked
+          sans_accueil_physique: form.elements.sans_accueil_physique.checked,
+          etiquettes: [...form.querySelectorAll('input[name="etiquettes"]:checked')].map((c) => c.value).sort()
         };
         if (!champs.nom) { etat.erreur = 'Le nom est obligatoire.'; return maj(); }
         if (champs.email_accueil && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(champs.email_accueil)) { etat.erreur = "Le courriel n'a pas l'air valide."; return maj(); }
@@ -349,6 +368,16 @@ export function vueCarte(ref) {
           if (etat.masques.has(k)) etat.masques.delete(k); else etat.masques.add(k);
           const sel = trouver(etat.selection);
           if (sel && etat.masques.has(sel.type_besoin) && !etat.mode) etat.selection = null;
+          if (etat.liste?.mer) etat.liste.ids = listeMer().map((s) => s.id);
+          return maj();
+        }
+        const et = e.target.closest('[data-etiquette]');
+        if (et) {
+          const k = et.dataset.etiquette;
+          if (etat.etiquettes.has(k)) etat.etiquettes.delete(k); else etat.etiquettes.add(k);
+          const g = garder();
+          const sel = trouver(etat.selection);
+          if (sel && g && !g(sel) && !etat.mode) etat.selection = null;
           if (etat.liste?.mer) etat.liste.ids = listeMer().map((s) => s.id);
           return maj();
         }

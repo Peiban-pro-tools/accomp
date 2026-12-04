@@ -3,19 +3,22 @@ import { icon, LOGO } from './icons.js';
 
 export const ENTREES = [
   { route: 'accueil', libelle: 'Accueil', icone: 'accueil' },
-  { route: 'carte', libelle: "Carte de l'emploi", court: 'Carte', icone: 'carte' },
+  { route: 'carte', libelle: 'Carte', icone: 'carte' },
   { route: 'bientot/passerelles', libelle: 'Passerelles', icone: 'passerelles' },
   { route: 'bientot/orientation', libelle: 'Orientation', icone: 'orientation' },
-  { route: 'prospection', libelle: 'Prospection', icone: 'prospection' },
+  // Raccourci vers le thème « Emploi » de la carte.
+  { route: 'carte?theme=emploi', cle: 'prospection', libelle: 'Prospection', icone: 'prospection' },
   { route: 'bientot/kit-employeur', libelle: 'Kit employeur', icone: 'kit' },
   { route: 'bientot/sigles', libelle: 'Lexique des sigles', icone: 'sigles' }
 ];
 
 const MOBILE = ['accueil', 'carte', 'bientot/passerelles', 'bientot/orientation'];
 
-export function miseEnPage(routeActive) {
-  const actif = (r) => (r === routeActive ? ' aria-current="page"' : '');
-  const lien = (e) => `<a href="#/${e.route}"${actif(e.route)} title="${e.libelle}">${icon(e.icone)}<span class="libelle">${e.libelle}</span></a>`;
+// routeActive : chemin de la page ; sur la carte, le thème Emploi allume l'entrée « Prospection ».
+export function miseEnPage(routeActive, theme = null) {
+  const active = routeActive === 'carte' && theme === 'emploi' ? 'prospection' : routeActive;
+  const actif = (r) => (r === active ? ' aria-current="page"' : '');
+  const lien = (e) => `<a href="#/${e.route}"${actif(e.cle || e.route)} title="${e.libelle}">${icon(e.icone)}<span class="libelle">${e.libelle}</span></a>`;
   const replie = document.documentElement.classList.contains('menu-replie');
   const plusActif = routeActive === 'plus' || (routeActive.startsWith('bientot/') && !MOBILE.includes(routeActive));
   return `
@@ -30,7 +33,7 @@ export function miseEnPage(routeActive) {
       </div>
     </nav>
     <nav class="menu-mobile" aria-label="Menu principal">
-      ${ENTREES.filter((e) => MOBILE.includes(e.route)).map((e) => `<a href="#/${e.route}"${actif(e.route)}>${icon(e.icone, 22)}${e.court || e.libelle}</a>`).join('')}
+      ${ENTREES.filter((e) => MOBILE.includes(e.route)).map((e) => `<a href="#/${e.route}"${actif(e.route)}${active === 'prospection' && e.route === 'carte' ? ' aria-current="page"' : ''}>${icon(e.icone, 22)}${e.court || e.libelle}</a>`).join('')}
       <a href="#/plus"${plusActif ? ' aria-current="page"' : ''}>${icon('plus', 22)}Plus</a>
     </nav>`;
 }

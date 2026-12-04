@@ -173,11 +173,12 @@ export function creerCarte(conteneur, options) {
   }
 
   let selectionCourante = null;
-  function filtrer(typesMasques, selection, merOuverte = false) {
+  // garder : filtre de plus sur les structures (étiquettes, structures d'insertion), ou null.
+  function filtrer(typesMasques, selection, merOuverte = false, garder = null) {
     groupes.clearLayers();
     const visibles = [];
     for (const { m, s } of marqueurs.values()) {
-      if (typesMasques.has(s.type_besoin)) continue;
+      if (typesMasques.has(s.type_besoin) || (garder && !garder(s))) continue;
       if (s.id === selection || s.id === selectionCourante) m.setIcon(iconePastille(s.type_besoin, s.id === selection));
       visibles.push(m);
     }
@@ -187,7 +188,7 @@ export function creerCarte(conteneur, options) {
     }
     groupes.addLayers(visibles);
     selectionCourante = selection;
-    const n = ref.structures.filter((s) => sansAccueil(s) && !typesMasques.has(s.type_besoin)).length;
+    const n = ref.structures.filter((s) => sansAccueil(s) && !typesMasques.has(s.type_besoin) && (!garder || garder(s))).length;
     pointMer.setIcon(iconeMer(n, merOuverte));
     pointMer.setOpacity(n ? 1 : 0);
   }

@@ -331,3 +331,35 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .metiers a { color: inherit; text-decoration: underline; text-decoration-color: var(--bordure-champ); text-underline-offset: 3px; }
 .metiers a:hover { color: var(--accent); text-decoration-color: var(--accent); }
 .filtres-prospection #p-metier { max-width: 320px; }
+
+/* ---------- Carte à thèmes ---------- */
+.pilule-theme { text-decoration: none; cursor: pointer; }
+.pilule-theme[aria-current="page"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.pilule-theme:not([aria-current]):not([aria-disabled]):hover { border-color: var(--accent); color: var(--accent); }
+.pilule-theme[aria-disabled="true"] { background: #EFEDE6; color: #5E635D; cursor: default; }
+.pilule-theme small, .pilule-etiquette small { font-size: 12px; font-weight: 500; opacity: .8; }
+.pilule-etiquette { cursor: pointer; }
+.pilule-etiquette[aria-pressed="true"] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent); }
+.etiquettes { display: flex; flex-wrap: wrap; gap: 6px; }
+.etiquette { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-doux); color: var(--accent); }
+.cases-etiquettes { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cases-etiquettes legend { padding: 0; margin-bottom: 4px; }
+/* La rangée « Thème » reste visible quand les filtres sont repliés (plein écran, téléphone). */
+.page-carte.plein-ecran .filtres .ligne-themes { display: flex; padding: 0 8px 6px; }
+@media (max-width: 760px) {
+  .page-carte .ligne-themes, .page-prospection .filtres .ligne-themes { display: flex; flex-wrap: nowrap; overflow-x: auto; padding: 0; }
+  .page-prospection .filtres .ligne-themes { padding: 0 6px 6px; }
+}
+
+/* Accueil : raccourcis vers les thèmes de la carte */
+.apercu-intro { margin: 0; font-size: 14px; line-height: 1.5; color: var(--texte-2); }
+.raccourcis-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.raccourci-theme { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bordure); background: #FFFFFF; color: var(--texte); text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.raccourci-theme .tuile-icone { width: 38px; height: 38px; border-radius: 10px; }
+.raccourci-theme strong { display: block; font-size: 15px; margin-bottom: 2px; }
+.raccourci-theme strong small { font-size: 12px; font-weight: 500; color: var(--texte-2); }
+.raccourci-theme span span { font-size: 13px; line-height: 1.4; color: var(--texte-2); }
+a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(30, 36, 32, .10); }
+.raccourci-theme[aria-disabled="true"] { background: #F7F6F1; }
+.raccourci-theme[aria-disabled="true"] .tuile-icone { background: #B9BDB7; }
+@media (prefers-reduced-motion: reduce) { .raccourci-theme { transition: none; } }

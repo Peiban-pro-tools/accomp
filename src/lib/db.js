@@ -59,11 +59,11 @@ export async function chargerReference() {
   return cache;
 }
 
-const COLONNES_STRUCTURE = 'id, nom, type_besoin, categorie, commune_insee, adresse, lat, lng, apporte, pour_qui, comment_orienter, telephone_accueil, email_accueil, site_web, horaires, origine, lien_origine, date_maj_origine, modifiee_main, fermee, fermee_le, fermee_motif, sans_accueil_physique, created_at, updated_at';
+const COLONNES_STRUCTURE = 'id, nom, type_besoin, categorie, commune_insee, adresse, lat, lng, apporte, pour_qui, comment_orienter, telephone_accueil, email_accueil, site_web, horaires, origine, lien_origine, date_maj_origine, modifiee_main, fermee, fermee_le, fermee_motif, sans_accueil_physique, etiquettes, created_at, updated_at';
 
 // Champs qu'on peut corriger depuis le site.
 export const CHAMPS_MODIFIABLES = ['nom', 'type_besoin', 'categorie', 'commune_insee', 'adresse', 'lat', 'lng', 'apporte',
-  'pour_qui', 'comment_orienter', 'telephone_accueil', 'email_accueil', 'site_web', 'horaires', 'sans_accueil_physique'];
+  'pour_qui', 'comment_orienter', 'telephone_accueil', 'email_accueil', 'site_web', 'horaires', 'sans_accueil_physique', 'etiquettes'];
 
 function remplacerDansCache(fiche) {
   if (!cache) return;

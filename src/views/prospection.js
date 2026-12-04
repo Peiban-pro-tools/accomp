@@ -1,10 +1,12 @@
-// Prospection : entreprises de l'Aude (base Sirene) sur la même carte que la Carte de l'emploi.
+// Carte, thème « Emploi » (entrée « Prospection » du menu) : entreprises de l'Aude (base Sirene),
+// structures d'insertion par l'activité économique et métiers qui recrutent (BMO).
 // Rien n'est affiché tant qu'on n'a pas choisi un secteur, une commune ou un nom.
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE } from '../lib/carte.js';
 import { chargerNaf, chercherEntreprises, compterEntreprises, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
+import { ligneThemes, lienTheme, estSiae } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -52,18 +54,21 @@ export function vueProspection(ref, params = {}) {
     bassin: ORDRE.includes(params.bassin) ? params.bassin : null, commune: '', section: '', division: '', taille: '', inconnus: false, texte: '',
     metier: metiersBmo.has(params.metier) ? params.metier : '', liens: null, renseignees: new Set(), coordonnees: new Map(),
     edition: null, enregistrement: false, effacer: false, erreurCoord: '',
-    structures: false, resultats: null, total: 0, recherche: 0, chargement: false, erreur: '',
+    structures: false, siae: params.siae === '1', resultats: null, total: 0, recherche: 0, chargement: false, erreur: '',
     selection: null, liste: null, affichees: PAR_PAGE, naf: null, comptes: null
   };
+
+  const nbSiae = ref.structures.filter(estSiae).length;
 
   const html = `
     <main class="contenu page-carte page-prospection" id="contenu">
       <header class="entete-carte">
-        <h1>Prospection</h1>
+        <h1>Carte</h1>
         <span class="mention">Entreprises : base Sirene (INSEE) · limites des bassins provisoires</span>
       </header>
       <div class="filtres">
         <button type="button" class="bouton-filtres" data-action="filtres" aria-expanded="false">${icon('filtres', 18)}<span>Filtres</span><span class="resume-filtres" id="resume-filtres"></span></button>
+        ${ligneThemes('emploi', etat.bassin)}
         <div class="filtre-ligne" role="group" aria-label="Zone">
           <span class="filtre-libelle">Zone</span>
           <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
@@ -84,6 +89,7 @@ export function vueProspection(ref, params = {}) {
           </label>
           <label class="choix choix-texte"><span class="visuellement-cache">Nom de l'entreprise</span><input name="texte" id="p-texte" type="search" placeholder="Nom (3 lettres au moins)" autocomplete="off"></label>
           <label class="case-filtre"><input type="checkbox" name="inconnus" id="p-inconnus">Avec les employeurs à effectif non connu</label>
+          <button type="button" class="pilule pilule-structures" data-action="siae" aria-pressed="false" title="Chantiers d'insertion (ACI), entreprises d'insertion (EI), intérim d'insertion (ETTI), associations intermédiaires (AI), GEIQ">${icon('emploi', 16)}Structures d'insertion (${nombre(nbSiae)})</button>
           <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false">${icon('passerelles', 16)}Afficher aussi les structures</button>
         </form>
       </div>
@@ -122,6 +128,7 @@ export function vueProspection(ref, params = {}) {
         <div class="ligne"><span>Employeurs à effectif non connu</span><strong>${c ? (c.lot2 ? nombre(c.lot2) : '[à venir]') : '…'}</strong></div>
       </div>
       <p class="petite-note">Établissements actifs de l'Aude, base Sirene de l'INSEE. Les intérims et les auto-écoles sont dans les structures (bouton « Afficher aussi les structures »). Les établissements en diffusion partielle ne sont pas repris.</p>
+      <p class="aide">Le bouton « Structures d'insertion » montre les chantiers et entreprises d'insertion, l'intérim d'insertion, les associations intermédiaires et les GEIQ, sans recherche préalable.</p>
       <div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong><span>[à venir] Le lien entre secteurs d'activité et métiers de l'enquête BMO reste à construire.</span></div>`;
   }
 
@@ -238,9 +245,9 @@ export function vueProspection(ref, params = {}) {
       <div><h2>${esc(s.nom)}</h2><span class="sous-titre">${s.categorie ? `${esc(s.categorie)} · ` : ''}${esc(ville)}</span></div>
       <div class="rubrique"><strong>Ce qu'elle apporte</strong><span>${esc(s.apporte || '[à venir]')}</span></div>
       <div class="rubrique rubrique-contacts"><strong>Contacts d'accueil</strong>${[s.adresse, s.telephone_accueil, s.email_accueil].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('') || '<span>[à venir]</span>'}</div>
-      <p class="petite-note">Pour corriger cette fiche, ouvrez-la dans la Carte de l'emploi.</p>
+      <p class="petite-note">Pour corriger cette fiche, ouvrez-la dans le thème Structures.</p>
       <div class="fiche-actions">
-        <a class="bouton" href="#/carte">Carte de l'emploi</a>
+        <a class="bouton" href="${lienTheme('structures', etat.bassin)}">Thème Structures</a>
         ${etat.liste ? '<button type="button" class="bouton bouton-secondaire" data-action="retour-liste">Retour à la liste</button>' : ''}
       </div>`;
   }
@@ -280,8 +287,10 @@ export function vueProspection(ref, params = {}) {
       let minuterie = null;
       let detruit = false;
 
-      // Toutes les structures masquées sauf si le bouton est activé (l'hébergement temporaire reste masqué).
-      const masques = () => new Set(Object.keys(TYPES).filter((k) => !etat.structures || k === 'hebergement'));
+      // Structures masquées sauf si un bouton est activé (l'hébergement temporaire reste masqué) :
+      // « Afficher aussi les structures » les montre toutes, « Structures d'insertion » seulement celles-là.
+      const masques = () => new Set(Object.keys(TYPES).filter((k) => !(etat.structures || etat.siae) || k === 'hebergement'));
+      const garder = () => (!etat.structures && etat.siae ? estSiae : null);
 
       function remplirCommunes() {
         const liste = communesTriees.filter((c) => !etat.bassin || c.bassin_code === etat.bassin);
@@ -376,15 +385,17 @@ export function vueProspection(ref, params = {}) {
       function maj() {
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelector('[data-action="structures"]').setAttribute('aria-pressed', String(etat.structures));
+        racine.querySelector('[data-action="siae"]').setAttribute('aria-pressed', String(etat.siae));
+        racine.querySelectorAll('.pilule-theme[href]').forEach((a) => { a.href = lienTheme(new URLSearchParams(a.getAttribute('href').split('?')[1]).get('theme'), etat.bassin); });
         racine.querySelector('#encart-nom').textContent = nomZone();
         const n = etat.resultats?.length || 0;
-        racine.querySelector('#encart-nb').textContent = !criteres() ? 'Choisissez un secteur ou une commune'
+        racine.querySelector('#encart-nb').textContent = !criteres() ? (etat.siae ? `${nombre(nbSiae)} structures d'insertion dans l'Aude · choisissez un secteur pour les entreprises` : 'Choisissez un secteur ou une commune')
           : etat.chargement ? 'Recherche…' : `${nombre(n)} entreprise${n > 1 ? 's' : ''} sur la carte`;
         racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.metier ? metiersBmo.get(etat.metier)?.libelle : '', etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
         fiche.classList.toggle('zone', !criteres() && !etat.selection && !etat.liste);
         fiche.classList.toggle('resultats', criteres() && !etat.selection && !etat.liste);
         fiche.innerHTML = htmlFiche();
-        carte.filtrer(masques(), etat.selection);
+        carte.filtrer(masques(), etat.selection, false, garder());
       }
 
       async function chercher() {
@@ -440,6 +451,7 @@ export function vueProspection(ref, params = {}) {
         if (action === 'coord-effacer-non') { etat.effacer = false; return maj(); }
         if (action === 'coord-effacer-oui') return effacer();
         if (action === 'structures') { etat.structures = !etat.structures; return maj(); }
+        if (action === 'siae') { etat.siae = !etat.siae; return maj(); }
         if (action === 'toute-aude') return choisirBassin(null);
         if (action === 'plein-ecran') {
           plein.basculer();

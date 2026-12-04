@@ -2,6 +2,7 @@
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, dateDuJour, index, nombre } from '../lib/outils.js';
 import { creerCarte, SOURCE_CARTE } from '../lib/apercu.js';
+import { THEMES, lienTheme } from '../lib/themes.js';
 
 const ACTIONS = [
   { route: 'bientot/offre', icone: 'ajouter', titre: 'Enregistrer une offre repérée', texte: 'Lien, métier, bassin, type de contrat : en 30 secondes.' },
@@ -53,8 +54,13 @@ export function vueAccueil(ref) {
       <div class="rangee">
         <section class="panneau apercu" aria-labelledby="titre-apercu">
           <div class="panneau-titre">
-            <h2 id="titre-apercu">Aperçu du territoire</h2>
-            <a class="bouton bouton-petit" href="#/carte">Ouvrir la carte</a>
+            <h2 id="titre-apercu">La carte</h2>
+          </div>
+          <p class="apercu-intro">Une seule carte de l'Aude, avec plusieurs thèmes. On passe de l'un à l'autre en haut de la carte, sans perdre le bassin choisi.</p>
+          <div class="raccourcis-themes">
+            ${THEMES.map((t) => (t.bientot
+              ? `<span class="raccourci-theme" aria-disabled="true"><span class="tuile-icone">${icon(t.icone, 20)}</span><span><strong>${esc(t.libelle)} <small>bientôt</small></strong><span>${esc(t.aide)}</span></span></span>`
+              : `<a class="raccourci-theme" href="${lienTheme(t.code)}"><span class="tuile-icone">${icon(t.icone, 20)}</span><span><strong>${esc(t.libelle)}</strong><span>${esc(t.aide)}</span></span></a>`)).join('')}
           </div>
           <div class="apercu-corps">
             <div class="apercu-carte" id="apercu-carte"></div>
