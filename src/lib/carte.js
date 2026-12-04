@@ -3,7 +3,7 @@
 import L from './leaflet-global.js';
 import 'leaflet.markercluster';
 import { ICON_PATHS, TYPES } from './icons.js';
-import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE } from './apercu.js';
+import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE, frontieresDepartements } from './apercu.js';
 
 export { centreCommune, sansAccueil };
 
@@ -88,6 +88,11 @@ export function creerCarte(conteneur, options) {
     tout.extend(couche.getBounds());
   }
 
+  // Limites des départements, au-dessus des bassins : l'Aude en trait foncé, les voisins en tirets.
+  const limites = frontieresDepartements();
+  const traitAude = L.geoJSON(limites.aude, { interactive: false, style: { color: '#1E2420', weight: 2.5, opacity: 0.75, fill: false } }).addTo(carte);
+  const traitVoisins = L.geoJSON(limites.voisins, { interactive: false, style: { color: '#4A514B', weight: 1.8, opacity: 0.7, dashArray: '8 6', fill: false } }).addTo(carte);
+
   function styleBassins() {
     const z = carte.getZoom();
     // Plus on zoome, plus la couleur s'efface pour laisser lire les rues.
@@ -103,6 +108,8 @@ export function creerCarte(conteneur, options) {
       });
       if (actif) couche.bringToFront();
     }
+    traitVoisins.bringToFront();
+    traitAude.bringToFront();
   }
 
   // Pastilles des structures (regroupées quand elles sont proches)

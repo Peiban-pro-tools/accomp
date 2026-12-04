@@ -76,6 +76,13 @@ export function centreCommune(code) {
   return { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 };
 }
 
+// Limites à tracer sur la carte Leaflet : contour de l'Aude et frontières entre départements voisins.
+export function frontieresDepartements() {
+  const aude = merge(communesTopo, communesTopo.objects.communes.geometries);
+  const voisins = mesh(contexteTopo, contexteTopo.objects.departements, (a, b) => a !== b);
+  return { aude, voisins };
+}
+
 // Contours des bassins (MultiPolygon) à partir du rattachement commune → bassin.
 export function contoursBassins(communesRef) {
   const parBassin = new Map();
