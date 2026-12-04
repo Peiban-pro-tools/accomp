@@ -59,7 +59,7 @@ export async function chargerReference() {
   return cache;
 }
 
-const COLONNES_STRUCTURE = 'id, nom, type_besoin, categorie, commune_insee, adresse, lat, lng, apporte, pour_qui, comment_orienter, telephone_accueil, email_accueil, site_web, horaires, origine, lien_origine, date_maj_origine, modifiee_main, fermee, fermee_le, fermee_motif, sans_accueil_physique, etiquettes, created_at, updated_at';
+const COLONNES_STRUCTURE = 'id, id_origine, nom, type_besoin, categorie, commune_insee, adresse, lat, lng, apporte, pour_qui, comment_orienter, telephone_accueil, email_accueil, site_web, horaires, origine, lien_origine, date_maj_origine, modifiee_main, fermee, fermee_le, fermee_motif, sans_accueil_physique, etiquettes, created_at, updated_at';
 
 // Champs qu'on peut corriger depuis le site.
 export const CHAMPS_MODIFIABLES = ['nom', 'type_besoin', 'categorie', 'commune_insee', 'adresse', 'lat', 'lng', 'apporte',
@@ -243,4 +243,40 @@ export async function enregistrerCoordonnees(siret, champs, id = null) {
 
 export async function effacerCoordonnees(id) {
   verifier(await supabase.from('entreprises_coordonnees').delete().eq('id', id).select('id'), 'entreprises_coordonnees');
+}
+
+// ---------------------------------------------------------------- Logement (scripts 06 et 08)
+
+let cacheLogement = null;
+// Parc social (RPLS), demandes et attributions par typologie, bailleurs, loyers du parc privé (ANIL).
+// On garde l'année la plus récente de chaque table.
+export async function chargerLogement() {
+  if (cacheLogement) return cacheLogement;
+  const [parc, demande, bailleurs, loyers] = await Promise.all([
+    toutLire('logement_parc', '*', 'commune_insee'),
+    toutLire('logement_demande', 'annee, commune_insee, typologie, logements, demandes_en_attente, logements_attribues', 'commune_insee'),
+    toutLire('logement_bailleurs', 'annee, commune_insee, bailleur, logements, logements_attribues', 'commune_insee'),
+    toutLire('logement_loyers_prives', 'annee, commune_insee, type_bien, surface_ref_m2, loyer_m2, loyer_m2_bas, loyer_m2_haut, niveau_calcul, annonces_commune', 'commune_insee')
+  ]);
+  const derniere = (lignes, col) => {
+    const max = Math.max(...lignes.map((l) => l[col]));
+    return { annee: Number.isFinite(max) ? max : null, lignes: lignes.filter((l) => l[col] === max) };
+  };
+  const p = derniere(parc, 'annee_ref');
+  const d = derniere(demande, 'annee');
+  const b = derniere(bailleurs, 'annee');
+  const l = derniere(loyers, 'annee');
+  const grouper = (lignes) => {
+    const m = new Map();
+    for (const x of lignes) { if (!m.has(x.commune_insee)) m.set(x.commune_insee, []); m.get(x.commune_insee).push(x); }
+    return m;
+  };
+  cacheLogement = {
+    anneeParc: p.annee, anneeDemande: d.annee, anneeLoyers: l.annee,
+    parc: new Map(p.lignes.map((x) => [x.commune_insee, x])),
+    demande: grouper(d.lignes),
+    bailleurs: grouper(b.lignes),
+    loyers: grouper(l.lignes)
+  };
+  return cacheLogement;
 }

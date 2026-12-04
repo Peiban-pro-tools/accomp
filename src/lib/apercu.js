@@ -76,6 +76,9 @@ export function centreCommune(code) {
   return { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 };
 }
 
+// Contours des 433 communes (GeoJSON, propriétés code INSEE et nom), pour colorier la carte par commune.
+export const communesGeo = () => communes;
+
 // Limites à tracer sur la carte Leaflet : contour de l'Aude et frontières entre départements voisins.
 export function frontieresDepartements() {
   const aude = merge(communesTopo, communesTopo.objects.communes.geometries);

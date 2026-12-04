@@ -5,6 +5,7 @@ import { miseEnPage, initialiserMenu, basculerMenu } from './lib/mise-en-page.js
 import { vueAccueil } from './views/accueil.js';
 import { vueCarte } from './views/carte.js';
 import { vueProspection } from './views/prospection.js';
+import { vueLogement } from './views/logement.js';
 import { themeValide } from './lib/themes.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
 
@@ -48,6 +49,7 @@ async function afficher() {
   else if (chemin === 'carte') {
     const theme = themeValide(params.theme);
     if (theme === 'emploi') { vue = vueProspection(ref, params); titre('Carte · Emploi'); }
+    else if (theme === 'logement') { vue = vueLogement(ref, params); titre('Carte · Logement'); }
     else { vue = vueCarte(ref, params); titre('Carte · Structures'); }
   }
   // Ancienne adresse de la Prospection : même page, thème « Emploi » de la carte.

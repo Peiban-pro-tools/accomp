@@ -16,6 +16,8 @@ Ce dépôt ne contient que du code et des données publiques. Aucune clé secrè
 - Fond : Plan IGN (Géoplateforme, flux WMTS sans clé), affiché avec Leaflet ; pastilles regroupées avec Leaflet.markercluster. Zoom jusqu'au niveau 19 (rue).
 - Les bassins sont dessinés à partir des contours officiels des communes ; leur couleur s'efface quand on zoome. Un groupe de fiches au même endroit s'ouvre en liste dans le panneau.
 - `src/lib/apercu.js` garde l'ancienne carte dessinée (mini-carte de l'accueil, sans fond).
+- Une seule carte, trois thèmes (`#/carte?theme=structures|emploi|logement`, voir `src/lib/themes.js`).
+- Thème Logement (`src/views/logement.js`) : communes coloriées selon le loyer privé T1-T2 ou T3 et plus (en euros par mois), la tension du logement social (demandes pour 1 attribution, T1-T2 ou T3 et plus, 19 communes relevées) ou le parc social (logements pour 100 résidences principales) ; bassins en contour seul ; fiche par commune ; leviers (fiches du script 07 et simulateur APL de la CAF). Palette séquentielle du jaune au rouge brique, seuils fixes (à revoir si les loyers bougent beaucoup d'une année à l'autre).
 
 ## Données
 

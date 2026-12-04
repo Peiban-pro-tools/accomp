@@ -5,7 +5,7 @@ import { esc } from './outils.js';
 export const THEMES = [
   { code: 'structures', libelle: 'Structures', icone: 'passerelles', aide: 'Les lieux utiles pour les démarches : droits, emploi, formation, logement, mobilité.' },
   { code: 'emploi', libelle: 'Emploi', icone: 'emploi', aide: "Les entreprises du département, les structures d'insertion et les métiers qui recrutent." },
-  { code: 'logement', libelle: 'Logement', icone: 'logement', aide: 'Logement social et logement privé : où chercher, à quel prix. Bientôt disponible.', bientot: true }
+  { code: 'logement', libelle: 'Logement', icone: 'logement', aide: 'Logement social et logement privé : où chercher, à quel prix, avec quels leviers.' }
 ];
 
 export const themeValide = (code) => (THEMES.some((t) => t.code === code && !t.bientot) ? code : 'structures');

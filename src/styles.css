@@ -314,11 +314,11 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .fiche small.code { color: var(--texte-2); font-size: 12px; }
 .encadre-alerte:is(p) { margin: 0; }
 @media (max-width: 760px) {
-  .page-prospection .filtres { background: #FFFFFF; border-radius: 14px; padding: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, .10); max-height: 70%; overflow-y: auto; }
-  .page-prospection .bouton-filtres { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); text-align: left; }
-  .page-prospection .resume-filtres { font-weight: 400; color: var(--texte-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .page-prospection .filtres .filtre-ligne { display: none; }
-  .page-prospection .filtres.ouverts .filtre-ligne { display: flex; flex-wrap: wrap; overflow: visible; padding: 0 6px 6px; }
+  .page-prospection .filtres, .page-logement .filtres { background: #FFFFFF; border-radius: 14px; padding: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, .10); max-height: 70%; overflow-y: auto; }
+  .page-prospection .bouton-filtres, .page-logement .bouton-filtres { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); text-align: left; }
+  .page-prospection .resume-filtres, .page-logement .resume-filtres { font-weight: 400; color: var(--texte-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-prospection .filtres .filtre-ligne, .page-logement .filtres .filtre-ligne { display: none; }
+  .page-prospection .filtres.ouverts .filtre-ligne, .page-logement .filtres.ouverts .filtre-ligne { display: flex; flex-wrap: wrap; overflow: visible; padding: 0 6px 6px; }
   .page-prospection .filtres-prospection .choix, .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { width: 100%; max-width: none; }
   .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { height: 44px; }
 }
@@ -347,8 +347,8 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 /* La rangée « Thème » reste visible quand les filtres sont repliés (plein écran, téléphone). */
 .page-carte.plein-ecran .filtres .ligne-themes { display: flex; padding: 0 8px 6px; }
 @media (max-width: 760px) {
-  .page-carte .ligne-themes, .page-prospection .filtres .ligne-themes { display: flex; flex-wrap: nowrap; overflow-x: auto; padding: 0; }
-  .page-prospection .filtres .ligne-themes { padding: 0 6px 6px; }
+  .page-carte .ligne-themes, .page-prospection .filtres .ligne-themes, .page-logement .filtres .ligne-themes { display: flex; flex-wrap: nowrap; overflow-x: auto; padding: 0; }
+  .page-prospection .filtres .ligne-themes, .page-logement .filtres .ligne-themes { padding: 0 6px 6px; }
 }
 
 /* Accueil : raccourcis vers les thèmes de la carte */
@@ -363,3 +363,44 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .raccourci-theme[aria-disabled="true"] { background: #F7F6F1; }
 .raccourci-theme[aria-disabled="true"] .tuile-icone { background: #B9BDB7; }
 @media (prefers-reduced-motion: reduce) { .raccourci-theme { transition: none; } }
+
+/* ---------- Thème Logement ---------- */
+.groupe-typo { display: contents; }
+.groupe-typo[hidden] { display: none; }
+.pilule-structures { cursor: pointer; }
+.pilule-structures .rond { width: 14px; height: 14px; border-radius: 50%; }
+.pilule-structures small { font-size: 12px; font-weight: 500; opacity: .8; }
+.legende-carte { position: absolute; left: 16px; bottom: 16px; z-index: 800; background: rgba(255, 255, 255, .94); border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--texte); max-width: 260px; pointer-events: none; }
+.legende-carte strong { display: block; font-size: 12px; margin-bottom: 6px; }
+.legende-carte ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.legende-carte li, .legende-logement li { display: flex; align-items: center; gap: 8px; }
+.legende-carte li span { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.legende-logement { gap: 6px; font-size: 13px; }
+.chiffres .ligne small { display: block; font-size: 12px; font-weight: 400; color: var(--texte-2); }
+.chiffres .ligne span small.surface { display: block; }
+.tailles { list-style: none; margin: -4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tailles li { background: #FFFFFF; border-radius: 8px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; font-variant-numeric: tabular-nums; }
+.tailles small { font-size: 11px; color: var(--texte-2); text-align: center; }
+.lien-commune { border: 0; background: none; padding: 0; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--bordure-champ); text-underline-offset: 3px; }
+.lien-commune:hover { color: var(--accent); text-decoration-color: var(--accent); }
+.tableau-logement { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tableau-logement th, .tableau-logement td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--bordure); }
+.tableau-logement th:first-child { text-align: left; }
+.tableau-logement thead th { font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.tableau-logement tfoot th, .tableau-logement tfoot td { font-weight: 600; border-bottom: 0; }
+.liste-bailleurs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.liste-bailleurs li { display: flex; flex-direction: column; }
+.liste-bailleurs .nb { font-size: 12px; color: var(--texte-2); }
+.leviers { border: 1px solid var(--bordure); border-radius: 14px; padding: 12px 14px; }
+.leviers summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--accent); min-height: 24px; }
+.leviers .levier { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 14px; line-height: 1.45; }
+.leviers .levier a { color: var(--accent); font-weight: 500; }
+.leviers .levier em { font-style: normal; font-weight: 600; }
+.leviers .petite-note { margin-top: 12px; }
+.page-logement .petite-note a { color: var(--accent); }
+@media (max-width: 760px) {
+  .page-logement .legende-carte { left: 12px; bottom: 16px; max-width: 200px; padding: 8px 10px; font-size: 11px; }
+  .page-logement .legende-carte ul { gap: 2px; }
+  .page-logement .legende-carte li span { width: 12px; height: 12px; }
+  .page-logement .fiche .chiffres .ligne { font-size: 13px; }
+}

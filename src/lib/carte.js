@@ -3,7 +3,7 @@
 import L from './leaflet-global.js';
 import 'leaflet.markercluster';
 import { ICON_PATHS, TYPES } from './icons.js';
-import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE, frontieresDepartements } from './apercu.js';
+import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE, frontieresDepartements, communesGeo } from './apercu.js';
 
 export { centreCommune, sansAccueil };
 
@@ -54,7 +54,10 @@ export function creerCarte(conteneur, options) {
   const {
     ref, marges = () => ({ haut: 24, droite: 24, bas: 24, gauche: 24 }),
     surBassin = () => {}, surStructure = () => {}, surFond = () => {}, surGroupe = () => {}, surSansAccueil = () => {},
-    surEntreprise = () => {}
+    surEntreprise = () => {},
+    // Thème Logement : communes coloriées. { couleur(code) → couleur ou null, bulle(code) → texte, surCommune(code) }
+    // Dans ce mode, les bassins ne sont plus remplis : on garde seulement leur contour.
+    communes = null
   } = options;
 
   const div = document.createElement('div');
@@ -81,12 +84,17 @@ export function creerCarte(conteneur, options) {
   let cible = null;
   for (const [code, geom] of bassinsGeo) {
     const info = bassinsInfo.get(code);
-    const couche = L.geoJSON(geom, { style: { color: '#FFFFFF', weight: 2, fillColor: info ? info.couleur : '#CCCCCC', fillOpacity: 0.42 } });
-    couche.on('click', (e) => {
-      L.DomEvent.stopPropagation(e);
-      if (carte.getZoom() < ZOOM_BASSINS) surBassin(code); else surFond();
+    const couche = L.geoJSON(geom, {
+      interactive: !communes,
+      style: { color: '#FFFFFF', weight: 2, fillColor: info ? info.couleur : '#CCCCCC', fillOpacity: communes ? 0 : 0.42 }
     });
-    couche.bindTooltip(info ? info.nom_affiche : code, { sticky: true, direction: 'top', className: 'bulle-bassin' });
+    if (!communes) {
+      couche.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        if (carte.getZoom() < ZOOM_BASSINS) surBassin(code); else surFond();
+      });
+      couche.bindTooltip(info ? info.nom_affiche : code, { sticky: true, direction: 'top', className: 'bulle-bassin' });
+    }
     couche.addTo(carte);
     couchesBassins.set(code, couche);
     tout.extend(couche.getBounds());
@@ -97,8 +105,58 @@ export function creerCarte(conteneur, options) {
   const traitAude = L.geoJSON(limites.aude, { interactive: false, style: { color: '#1E2420', weight: 2.5, opacity: 0.75, fill: false } }).addTo(carte);
   const traitVoisins = L.geoJSON(limites.voisins, { interactive: false, style: { color: '#4A514B', weight: 1.8, opacity: 0.7, dashArray: '8 6', fill: false } }).addTo(carte);
 
+  // Communes coloriées (thème Logement), sous les contours des bassins.
+  let coucheCommunes = null;
+  let communeChoisie = null;
+  const NON_RENSEIGNE = '#E9E7E0';
+  function styleCommune(code) {
+    const z = carte.getZoom();
+    // Plus on zoome, plus la couleur s'efface pour laisser lire les rues.
+    const opacite = z < 10 ? 0.8 : z < 11.5 ? 0.62 : z < 13 ? 0.42 : 0.25;
+    const couleur = communes.couleur(code);
+    const choisie = code === communeChoisie;
+    return {
+      fillColor: couleur || NON_RENSEIGNE, fillOpacity: couleur ? opacite : opacite * 0.7,
+      color: choisie ? '#1E2420' : '#FFFFFF', weight: choisie ? 3 : 0.6, opacity: choisie ? 1 : 0.9
+    };
+  }
+  if (communes) {
+    carte.createPane('communes').style.zIndex = 390;
+    coucheCommunes = L.geoJSON({ type: 'FeatureCollection', features: communesGeo() }, {
+      pane: 'communes',
+      style: (f) => styleCommune(f.properties.code),
+      onEachFeature: (f, couche) => {
+        couche.bindTooltip(() => communes.bulle(f.properties.code), { sticky: true, direction: 'top', className: 'bulle-bassin' });
+        couche.on('click', (e) => { L.DomEvent.stopPropagation(e); communes.surCommune(f.properties.code); });
+      }
+    }).addTo(carte);
+  }
+  function colorierCommunes() {
+    if (!coucheCommunes) return;
+    coucheCommunes.eachLayer((c) => {
+      c.setStyle(styleCommune(c.feature.properties.code));
+      if (c.feature.properties.code === communeChoisie) c.bringToFront();
+    });
+  }
+  function choisirCommune(code) {
+    communeChoisie = code || null;
+    colorierCommunes();
+  }
+
   function styleBassins() {
     const z = carte.getZoom();
+    if (communes) {
+      // Thème Logement : contour seul ; le bassin choisi en trait plus épais.
+      for (const [code, couche] of couchesBassins) {
+        const actif = code === cible;
+        couche.setStyle({ fillOpacity: 0, color: actif ? ACCENT : '#1E2420', weight: actif ? 3.5 : 1.6, opacity: actif ? 1 : 0.55 });
+        if (actif) couche.bringToFront();
+      }
+      colorierCommunes();
+      traitVoisins.bringToFront();
+      traitAude.bringToFront();
+      return;
+    }
     // Plus on zoome, plus la couleur s'efface pour laisser lire les rues.
     const attenuation = z < 9.5 ? 1 : z < 11 ? 0.55 : z < 13 ? 0.3 : 0.12;
     for (const [code, couche] of couchesBassins) {
@@ -234,7 +292,7 @@ export function creerCarte(conteneur, options) {
   zoomer(null, false);
 
   return {
-    zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee,
+    zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee, colorierCommunes, choisirCommune,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

@@ -129,7 +129,7 @@ export function vueProspection(ref, params = {}) {
       </div>
       <p class="petite-note">Établissements actifs de l'Aude, base Sirene de l'INSEE. Les intérims et les auto-écoles sont dans les structures (bouton « Afficher aussi les structures »). Les établissements en diffusion partielle ne sont pas repris.</p>
       <p class="aide">Le bouton « Structures d'insertion » montre les chantiers et entreprises d'insertion, l'intérim d'insertion, les associations intermédiaires et les GEIQ, sans recherche préalable.</p>
-      <div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong><span>[à venir] Le lien entre secteurs d'activité et métiers de l'enquête BMO reste à construire.</span></div>`;
+      <div class="rubrique"><strong>Métiers qui recrutent</strong><span>Choisissez un métier dans le filtre « Métier (BMO) » : la recherche montre les entreprises des secteurs où il s'exerce. La fiche d'une entreprise indique aussi les métiers qui recrutent dans son secteur (rapprochement indicatif).</span></div>`;
   }
 
   function htmlResultats() {
