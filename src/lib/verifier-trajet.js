@@ -6,7 +6,8 @@ import { esc, index } from './outils.js';
 import { centreCommune } from './apercu.js';
 import { barreOutils, chargerTransports } from './transports.js';
 import * as H from './horaires.js';
-import { MOYENS, reseauDuJour, verifier, distanceKm, DETOUR, ACCES_MAX } from './moteur-trajet.js';
+import { feuilleReduite } from './feuille-mobile.js';
+import { MOYENS, reseauDuJour, verifier, distanceKm, DETOUR, ACCES_DEFAUT, LONG_QUOTIDIEN, estTrain } from './moteur-trajet.js';
 
 const GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
 const ORDRE_MOYENS = ['pied', 'velo', 'trottinette', 'scooter50', 'scooter125', 'voiture', 'tc'];
@@ -19,8 +20,9 @@ const memoire = {
   maison: null, travail: null, // { point: { lat, lng }, lieu }
   date: null, autreJour: false, sens: 'aller', heureAller: '08:00', heureRetour: '17:00',
   moyens: new Set(['pied', 'tc']), veloPliant: false, trottinettePliable: true,
-  marge: 5, marcheMax: 1000, corrBus: 5, corrTrain: 10,
-  resultat: null, surCarte: null
+  marge: 5, marcheMax: 1000, corrBus: 5, corrTrain: 10, accesMax: ACCES_DEFAUT,
+  // Affichage des résultats : famille ouverte ('tc' | 'hybride' | 'directs'), solution détaillée, solution sur la carte.
+  resultat: null, famille: null, detail: null, surCarte: null
 };
 
 const minutes = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
@@ -156,6 +158,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       <label>Marche maximale (départ, arrivée, correspondance) ${sel('marcheMax', [500, 750, 1000, 1250, 1500, 1750, 2000], metres)}</label>
       <label>Correspondance entre deux bus ou cars ${sel('corrBus', [5, 10, 15], 'min')}</label>
       <label>Correspondance avec un train ${sel('corrTrain', [10, 15, 20], 'min')}</label>
+      <label>Vélo, trottinette, scooter ou voiture jusqu'à l'arrêt ${sel('accesMax', [5, 10, 15, 20, 30, 45, 60], 'min au plus')}</label>
     </details>`;
   }
 
@@ -207,9 +210,34 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       <small>${esc(type)}${co.num ? ` n° ${esc(co.num)}` : ''} · direction ${esc(co.dest || '')}</small></span></li>`;
   }
 
-  function htmlSolution(R, s, i) {
+  // Familles de solutions (une grosse pastille chacune) ; leur couleur ne sert qu'à les reconnaître,
+  // le vert, l'orange, le rouge et le gris restent réservés au verdict.
+  const FAMILLES = {
+    tc: { titre: 'Transports en commun', sous: 'À pied jusqu\'aux arrêts, puis car, bus ou train', icone: 'bus' },
+    hybride: { titre: 'Hybride', sous: 'Vélo, trottinette, scooter ou voiture + car, bus ou train', icone: 'itineraire' },
+    directs: { titre: 'Sans transport en commun', sous: 'Tout le trajet à pied, à vélo, en scooter ou en voiture', icone: 'voiture' }
+  };
+  const VERDICTS = { vert: 'Faisable', orange: 'Faisable avec contraintes', rouge: 'Pas faisable', gris: 'Non testé' };
+  const pointVerdict = (v) => `<span class="point-verdict point-${v}" role="img" aria-label="${VERDICTS[v]}" title="${VERDICTS[v]}"></span>`;
+  const verdictSolution = (s) => (s.contraintes.length ? 'orange' : 'vert');
+  // À pied, à vélo, en trottinette : plus d'1 h = long, plus de 2 h = pas réaliste chaque jour ;
+  // en voiture ou en scooter : plus d'1 h 30 = long.
+  const verdictDirect = (d) => {
+    if (['voiture', 'scooter125', 'scooter50'].includes(d.moyen)) return d.min > LONG_QUOTIDIEN * 1.5 ? 'orange' : 'vert';
+    return d.min > LONG_QUOTIDIEN * 2 ? 'rouge' : d.min > LONG_QUOTIDIEN ? 'orange' : 'vert';
+  };
+
+  // Icônes des moyens d'une solution : accès au premier arrêt, puis chaque car, bus ou train.
+  function iconesSolution(s) {
+    const liste = [ICONES[s.profil.maison] || 'pied'];
+    for (const e of s.etapes) if (e.type === 'ligne') liste.push(estTrain(e.ride.co.cat) ? 'train' : 'bus');
+    if (s.profil.travail && s.profil.travail !== 'pied' && s.profil.travail !== s.profil.maison) liste.push(ICONES[s.profil.travail]);
+    return `<span class="icones-solution">${liste.map((n) => icon(n, 16)).join('<span class="fleche-icones" aria-hidden="true">›</span>')}</span>`;
+  }
+
+  function htmlSolution(R, s, cle) {
     const aller = memoire.resultat.sens === 'aller';
-    const verdict = s.contraintes.length ? ['avec-contraintes', 'Faisable avec contraintes'] : ['faisable', 'Faisable'];
+    const v = verdictSolution(s);
     const total = s.arrivee - s.depart;
     const resume = [`${duree(total)} en tout`, `${s.correspondances} correspondance${s.correspondances > 1 ? 's' : ''}`];
     if (aller && s.attenteTravail >= 1) resume.push(`arrivée ${duree(s.attenteTravail)} avant l'heure (marge comprise)`);
@@ -219,16 +247,31 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       const [m, type] = id.split('-');
       return `${MOYENS[m].libelle.toLowerCase()} ${type === 'bord' ? 'emporté à bord' : 'garé à l\'arrêt'}`;
     });
-    const actif = memoire.surCarte === i;
+    const actif = memoire.surCarte === cle;
     return `<article class="solution">
-      <div class="solution-haut"><span class="verdict verdict-${verdict[0]}">${verdict[1]}</span><span class="solution-moyen">${esc(libelleProfil(s.profil))}</span></div>
+      <div class="solution-haut"><span class="verdict verdict-${v === 'vert' ? 'faisable' : 'avec-contraintes'}">${VERDICTS[v]}</span><span class="solution-moyen">${esc(libelleProfil(s.profil))}</span></div>
       <p class="solution-heures">${aller ? 'Départ' : 'Départ du travail'} <b>${heureTexte(s.depart, Math.floor)}</b> → arrivée <b>${heureTexte(s.arrivee, Math.ceil)}</b></p>
       <p class="petite-note">${esc(resume.join(' · '))}</p>
       <ol class="etapes">${s.etapes.map((e) => htmlEtape(R, e)).join('')}</ol>
       ${s.contraintes.length ? `<ul class="contraintes">${s.contraintes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${s.notes.length ? `<ul class="notes-solution">${s.notes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${variantes.length ? `<p class="petite-note">Même trajet possible : ${esc(variantes.join(' ; '))}.</p>` : ''}
-      <button type="button" class="bouton bouton-secondaire bouton-petit" data-v="carte" data-i="${i}" aria-pressed="${actif}">${actif ? 'Retirer de la carte' : 'Voir sur la carte'}</button>
+      <button type="button" class="bouton bouton-secondaire bouton-petit" data-v="carte" data-cle="${cle}" aria-pressed="${actif}">${actif ? 'Retirer de la carte' : 'Voir sur la carte'}</button>
+    </article>`;
+  }
+
+  function htmlDirect(d, cle) {
+    const aller = memoire.resultat.sens === 'aller';
+    const v = verdictDirect(d);
+    const actif = memoire.surCarte === cle;
+    const note = v === 'rouge' ? 'Plus de 2 heures : pas réaliste pour un trajet quotidien.'
+      : v === 'orange' ? 'Long pour un trajet quotidien.' : '';
+    return `<article class="solution">
+      <div class="solution-haut"><span class="verdict verdict-${v === 'vert' ? 'faisable' : v === 'orange' ? 'avec-contraintes' : 'impossible'}">${VERDICTS[v]}</span><span class="solution-moyen">${esc(MOYENS[d.moyen].libelle)}</span></div>
+      <p class="solution-heures">${aller ? 'Départ' : 'Départ du travail'} <b>${heureTexte(d.depart, Math.floor)}</b> → arrivée <b>${heureTexte(d.arrivee, Math.ceil)}</b></p>
+      <p class="petite-note">${duree(d.min)} · environ ${km(d.km)} (estimation : distance à vol d'oiseau × 1,3, sans relief ni trafic)</p>
+      ${note ? `<ul class="contraintes"><li>${esc(note)}</li></ul>` : ''}
+      <button type="button" class="bouton bouton-secondaire bouton-petit" data-v="carte" data-cle="${cle}" aria-pressed="${actif}">${actif ? 'Retirer de la carte' : 'Voir sur la carte'}</button>
     </article>`;
   }
 
@@ -238,36 +281,86 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     return `${MOYENS[p.maison].court} jusqu'à l'arrêt`;
   }
 
+  // Ce que montre chaque famille : liste (avec verdict), meilleure solution, ou pourquoi il n'y a rien.
+  function familles(res) {
+    const { sortie, moyens } = res;
+    const tcCoche = moyens.has('tc');
+    const vehicule = ['velo', 'trottinette', 'scooter50', 'scooter125', 'voiture'].some((m) => moyens.has(m));
+    const ligneTc = (s) => ({ v: verdictSolution(s), depart: s.depart, arrivee: s.arrivee, min: s.arrivee - s.depart, icones: iconesSolution(s), corr: s.correspondances, libelle: libelleProfil(s.profil) });
+    const directs = sortie.directs.map((d) => ({ d, v: verdictDirect(d), depart: d.depart, arrivee: d.arrivee, min: d.min, icones: `<span class="icones-solution">${icon(ICONES[d.moyen], 16)}</span>`, libelle: MOYENS[d.moyen].libelle }));
+    return {
+      tc: !tcCoche ? { gris: 'Transports en commun non cochés dans les moyens de la personne.' }
+        : { lignes: sortie.tc.map(ligneTc), raisons: sortie.raisons },
+      hybride: !tcCoche ? { gris: 'Transports en commun non cochés dans les moyens de la personne.' }
+        : !vehicule ? { gris: 'Aucun vélo, trottinette, scooter ou voiture coché.' }
+          : { lignes: sortie.hybride.map(ligneTc), raisons: sortie.raisonsHybride },
+      directs: !sortie.directs.length ? { gris: 'Aucun moyen individuel coché (à pied, vélo, scooter, voiture…).' }
+        : { lignes: directs, raisons: [] }
+    };
+  }
+
+  function htmlPastille(cle, f) {
+    const F = FAMILLES[cle];
+    let v = 'gris'; let texte = f.gris || '';
+    if (!f.gris) {
+      if (!f.lignes.length) { v = 'rouge'; texte = 'Pas de solution'; }
+      else {
+        const meilleure = f.lignes.find((l) => l.v === 'vert') || f.lignes.find((l) => l.v === 'orange') || f.lignes[0];
+        v = meilleure.v;
+        const resume = `départ ${heureTexte(meilleure.depart, Math.floor)}, ${duree(meilleure.min)}`;
+        texte = f.lignes.length > 1 ? `${f.lignes.length} solutions · la meilleure : ${resume}` : `1 solution : ${resume}`;
+      }
+    }
+    const ouverte = memoire.famille === cle;
+    return `<button type="button" class="pastille-famille famille-${cle}" data-v="famille" data-famille="${cle}" aria-expanded="${ouverte}"${f.gris ? ' aria-disabled="true"' : ''}>
+      <span class="pastille-icone">${icon(F.icone, 22)}</span>
+      <span class="pastille-texte"><strong>${F.titre}</strong><span>${esc(texte)}</span></span>
+      <span class="pastille-verdict">${pointVerdict(v)}</span>
+    </button>`;
+  }
+
+  function htmlListe(R, cle, f, res) {
+    if (f.gris) return `<p class="petite-note liste-vide">${esc(f.gris)}</p>`;
+    if (memoire.detail !== null && f.lignes[memoire.detail]) {
+      const i = memoire.detail;
+      const contenu = cle === 'directs' ? htmlDirect(f.lignes[i].d, `${cle}:${i}`) : htmlSolution(R, res.sortie[cle][i], `${cle}:${i}`);
+      return `<div class="detail-solution">
+        ${f.lignes.length > 1 ? `<button type="button" class="lien-retour" data-v="liste">‹ Retour à la liste (${f.lignes.length} solutions)</button>` : ''}
+        ${contenu}
+      </div>`;
+    }
+    if (!f.lignes.length) {
+      return `<div class="liste-vide"><ul class="raisons">${f.raisons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+        ${cle === 'tc' && res.relache ? `<p class="petite-note">Avec 2 km de marche au plus : départ ${heureTexte(res.relache.depart, Math.floor)}, arrivée ${heureTexte(res.relache.arrivee, Math.ceil)}. Changez la marche maximale dans les réglages pour voir le détail.</p>` : ''}
+        ${cle === 'hybride' && res.relacheHybride ? `<p class="petite-note">Avec 45 min au plus pour rejoindre un arrêt : ${esc(libelleProfil(res.relacheHybride.profil).toLowerCase())}, départ ${heureTexte(res.relacheHybride.depart, Math.floor)}, arrivée ${heureTexte(res.relacheHybride.arrivee, Math.ceil)}. Changez ce temps dans les réglages pour voir le détail.</p>` : ''}
+        ${cle === 'hybride' && !res.relacheHybride ? '<p class="petite-note">Le temps maximal pour rejoindre un arrêt se change dans les réglages.</p>' : ''}</div>`;
+    }
+    return `<ul class="liste-solutions">${f.lignes.map((l, i) => `<li><button type="button" class="ligne-solution" data-v="detail" data-i="${i}">
+      ${pointVerdict(l.v)}
+      <span class="ligne-heures"><b>${heureTexte(l.depart, Math.floor)}</b> → <b>${heureTexte(l.arrivee, Math.ceil)}</b><small>${esc(l.libelle)}${l.corr ? ` · ${l.corr} corresp.` : ''}</small></span>
+      <span class="ligne-droite"><span class="ligne-duree">${duree(l.min)}</span>${l.icones}</span>
+    </button></li>`).join('')}</ul>`;
+  }
+
   function htmlResultat() {
     if (etat.erreur) return `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>`;
     if (etat.calcul) return '<p class="chargement">Recherche dans les horaires…</p>';
     const res = memoire.resultat;
     if (!res) return '';
-    const { R, sortie, sens, heure } = res;
+    const { R, sens, heure } = res;
     const aller = sens === 'aller';
     const titre = aller
       ? `Arriver à ${res.travail} avant ${heureTexte(heure)} (${heureTexte(heure - res.marge)} avec la marge), ${H.dateLongue(res.date)}`
       : `Quitter ${res.travail} à ${heureTexte(heure)} pour rentrer, ${H.dateLongue(res.date)}`;
     const hors = [...res.hors.values()];
-    const tcCoche = res.moyens.has('tc');
-    let corps = '';
-    if (tcCoche) {
-      if (sortie.solutions.length) corps = sortie.solutions.map((s, i) => htmlSolution(R, s, i)).join('');
-      else {
-        corps = `<article class="solution"><div class="solution-haut"><span class="verdict verdict-impossible">Pas faisable en transports en commun</span></div>
-          <ul class="raisons">${sortie.raisons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-          ${res.relache ? `<p class="petite-note">Avec 2 km de marche au plus : départ ${heureTexte(res.relache.depart, Math.floor)}, arrivée ${heureTexte(res.relache.arrivee, Math.ceil)}. Changez la marche maximale dans les réglages pour voir le détail.</p>` : ''}
-        </article>`;
-      }
-    }
-    const directs = sortie.directs.filter((d) => d.moyen !== 'pied' || d.min <= 120);
-    const pied = sortie.directs.find((d) => d.moyen === 'pied');
+    const f = familles(res);
     return `
       <p class="rappel-verif">${esc(titre)}</p>
       ${hors.length ? `<ul class="contraintes">${hors.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
-      ${corps}
-      ${directs.length ? `<div class="rubrique"><strong>Sans transport en commun (estimations)</strong><ul class="directs">${directs.map((d) => `<li>${icon(ICONES[d.moyen], 16)}<span>${esc(MOYENS[d.moyen].libelle)} : ${duree(d.min)}, environ ${km(d.km)}${aller ? ` · départ ${heureTexte(d.depart, Math.floor)}` : ` · arrivée ${heureTexte(d.arrivee, Math.ceil)}`}${d.min > ACCES_MAX * 1.5 && d.moyen !== 'voiture' && d.moyen !== 'scooter125' ? ' · long pour un trajet quotidien' : ''}</span></li>`).join('')}</ul></div>` : ''}
-      ${pied && pied.min > 120 ? `<p class="petite-note">À pied : plus de 2 heures (environ ${km(pied.km)}).</p>` : ''}
+      <div class="pastilles-familles">
+        ${['tc', 'hybride', 'directs'].map((cle) => `${htmlPastille(cle, f[cle])}${memoire.famille === cle ? `<div class="contenu-famille famille-${cle}">${htmlListe(R, cle, f[cle], res)}</div>` : ''}`).join('')}
+      </div>
+      <p class="legende-verdicts">${['vert', 'orange', 'rouge', 'gris'].map((v) => `<span>${pointVerdict(v)}${VERDICTS[v]}</span>`).join('')}</p>
       <div class="fiche-actions">
         <button type="button" class="bouton" data-v="inverser">${aller ? 'Vérifier le retour' : 'Vérifier l\'aller'}</button>
       </div>
@@ -278,14 +371,23 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
 
   // ------------------------------------------------------------ Carte
 
-  function montrerSurCarte(i) {
+  function montrerSurCarte(cle) {
     const res = memoire.resultat;
     const c = obtenirCarte();
-    if (i === null || !res) { memoire.surCarte = null; c.effacerItineraire?.(); return; }
-    const s = res.sortie.solutions[i];
+    if (cle === null || !res) { memoire.surCarte = null; c.effacerItineraire?.(); return; }
+    const [famille, n] = cle.split(':');
+    const s = res.sortie[famille]?.[Number(n)];
     if (!s) return;
-    memoire.surCarte = i;
+    memoire.surCarte = cle;
     const { R } = res;
+    if (famille === 'directs') {
+      const a = res.maisonPt; const b = res.travailPt;
+      c.afficherItineraire({
+        traits: [{ coords: [[a.lat, a.lng], [b.lat, b.lng]], couleur: '#1E2420', pointille: true }],
+        points: [{ lat: a.lat, lng: a.lng, libelle: 'Domicile', grand: true }, { lat: b.lat, lng: b.lng, libelle: 'Travail', grand: true }]
+      });
+      return;
+    }
     const pt = (id) => [R.arrets[id].lat, R.arrets[id].lng];
     const traits = []; const points = [];
     const debut = res.sens === 'aller' ? res.maisonPt : res.travailPt;
@@ -326,15 +428,22 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       const jourSemaine = new Date(`${date}T12:00:00Z`).getUTCDay();
       const contexte = { date, ferie: H.estFerie(date), weekend: jourSemaine === 0 || jourSemaine === 6 };
       const moyens = new Set(memoire.moyens);
-      const reglages = { marge: memoire.marge, marcheMax: memoire.marcheMax, corrBus: memoire.corrBus, corrTrain: memoire.corrTrain };
+      const reglages = { marge: memoire.marge, marcheMax: memoire.marcheMax, corrBus: memoire.corrBus, corrTrain: memoire.corrTrain, accesMax: memoire.accesMax };
       const options = { veloPliant: memoire.veloPliant, trottinettePliable: memoire.trottinettePliable };
       const params = { maison, travail, sens, heure, reglages, moyens, options, contexte };
       const sortie = verifier(R, params);
       let relache = null;
-      if (moyens.has('tc') && !sortie.solutions.length && reglages.marcheMax < 2000) {
-        relache = verifier(R, { ...params, reglages: { ...reglages, marcheMax: 2000 }, max: 1 }).solutions[0] || null;
+      if (moyens.has('tc') && !sortie.tc.length && reglages.marcheMax < 2000) {
+        relache = verifier(R, { ...params, moyens: new Set(['pied', 'tc']), reglages: { ...reglages, marcheMax: 2000 }, max: 1 }).tc[0] || null;
       }
-      memoire.resultat = { R, sortie, relache, hors, sens, heure, date, marge: memoire.marge, moyens, maisonPt: maison, travailPt: travail, travail: memoire.travail.lieu };
+      // Hybride vide : nouvel essai avec 45 min pour rejoindre un arrêt (territoire rural : voiture jusqu'à une gare).
+      let relacheHybride = null;
+      if (sortie.hybrideTeste && !sortie.hybride.length && reglages.accesMax < 45) {
+        relacheHybride = verifier(R, { ...params, reglages: { ...reglages, accesMax: 45 } }).hybride[0] || null;
+      }
+      memoire.resultat = { R, sortie, relache, relacheHybride, hors, sens, heure, date, marge: memoire.marge, moyens, maisonPt: maison, travailPt: travail, travail: memoire.travail.lieu };
+      // Rien n'est ouvert d'office : les trois pastilles résument, un clic ouvre la liste.
+      memoire.famille = null; memoire.detail = null;
       etat.calcul = false;
       maj();
       panneau.querySelector('.resultat-verif')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -353,8 +462,6 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     zoneCarte.classList.toggle('verifier-ouvert', etat.ouvert && !etat.choixPoint);
     cadre.classList.toggle('choix-point', Boolean(etat.choixPoint));
     panneau.hidden = !etat.ouvert || Boolean(etat.choixPoint);
-    // Téléphone : un itinéraire affiché laisse plus de place à la carte.
-    panneau.classList.toggle('avec-itineraire', memoire.surCarte !== null);
     if (panneau.hidden) return;
     // Garder ce qui est tapé dans les champs pendant la mise à jour.
     const garde = [...panneau.querySelectorAll('input[data-commune], input[data-adresse]')].map((x) => [x.dataset.commune ? `c-${x.dataset.commune}` : `a-${x.dataset.adresse}`, x.value]);
@@ -422,9 +529,21 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     if (v === 'sens') { memoire.sens = a.dataset.sens; invalider(); return maj(); }
     if (v === 'verifier') return calculer();
     if (v === 'inverser') { memoire.sens = memoire.sens === 'aller' ? 'retour' : 'aller'; return calculer(); }
+    if (v === 'famille') {
+      if (a.getAttribute('aria-disabled') === 'true') return;
+      memoire.famille = memoire.famille === a.dataset.famille ? null : a.dataset.famille;
+      // Une seule solution : le détail s'ouvre directement.
+      const f = familles(memoire.resultat)[memoire.famille] || {};
+      memoire.detail = f.lignes?.length === 1 ? 0 : null;
+      return maj();
+    }
+    if (v === 'detail') { memoire.detail = Number(a.dataset.i); maj(); return panneau.querySelector('.detail-solution')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (v === 'liste') { memoire.detail = null; return maj(); }
     if (v === 'carte') {
-      const i = Number(a.dataset.i);
-      montrerSurCarte(memoire.surCarte === i ? null : i);
+      const cle = a.dataset.cle;
+      montrerSurCarte(memoire.surCarte === cle ? null : cle);
+      // Téléphone : le panneau descend pour laisser voir l'itinéraire.
+      if (memoire.surCarte !== null) feuilleReduite(panneau);
       return maj();
     }
   };

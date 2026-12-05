@@ -14,7 +14,8 @@ export const MOYENS = {
   tc: { libelle: 'Transports en commun', court: 'Transports' }
 };
 export const DETOUR = 1.3; // distance à vol d'oiseau × 1,3 = distance estimée sur la route
-export const ACCES_MAX = 40; // minutes au plus pour rejoindre un arrêt en vélo, trottinette, scooter ou voiture
+export const ACCES_DEFAUT = 20; // minutes au plus pour rejoindre un arrêt en vélo, trottinette, scooter ou voiture (réglable de 5 à 60)
+export const LONG_QUOTIDIEN = 60; // minutes : au-delà, un trajet direct à pied, à vélo ou en trottinette est signalé « long »
 const INFINI = Number.POSITIVE_INFINITY;
 
 // Lignes urbaines (bus) ; les autres lignes Citibus et RTCA sont des cars (interurbain, scolaire).
@@ -149,10 +150,10 @@ export function profils(moyens, { veloPliant, trottinettePliable }) {
 }
 
 // Durée d'un trajet entre un point et un arrêt avec un moyen (null si trop loin).
-function jambe(km, moyen, marcheMax) {
+function jambe(km, moyen, marcheMax, accesMax = ACCES_DEFAUT) {
   if (moyen === 'pied') return km * DETOUR * 1000 <= marcheMax ? minutesPour(km, 'pied') : null;
   const m = minutesPour(km, moyen);
-  return m <= ACCES_MAX ? m : null;
+  return m <= accesMax ? m : null;
 }
 
 // Une recherche à rebours pour un profil. Repère « moteur » : origine = domicile, destination = travail.
@@ -173,7 +174,7 @@ function rechercheProfil(R, { profil, limite, inverse, reglages, contexte, voisi
 
   // Sortie vers le travail (repère moteur) : heure limite d'arrivée à chaque arrêt.
   const sortie = new Float64Array(N).fill(-1);
-  for (let s = 0; s < N; s++) { const m = jambe(distTravail[s], profil.travail, marcheMax); if (m !== null) sortie[s] = m; }
+  for (let s = 0; s < N; s++) { const m = jambe(distTravail[s], profil.travail, marcheMax, reglages.accesMax); if (m !== null) sortie[s] = m; }
   // Le tampon avant montée s'applique côté travail au retour (on y monte), côté domicile à l'aller.
   const limiteSortie = (s, tr) => (sortie[s] < 0 ? -INFINI : limite - sortie[s] - (inverse ? avantMontee(tr) : 0));
 
@@ -217,7 +218,7 @@ function rechercheProfil(R, { profil, limite, inverse, reglages, contexte, voisi
   // Départs possibles depuis le domicile.
   const res = [];
   for (let s = 0; s < N; s++) {
-    const m = jambe(distMaison[s], profil.maison, marcheMax);
+    const m = jambe(distMaison[s], profil.maison, marcheMax, reglages.accesMax);
     if (m === null) continue;
     for (const cl of [0, 1]) {
       const r = rec[cl][s];
@@ -248,46 +249,78 @@ function trajetsReels(R, cand, inverse) {
 
 // Recherche complète. Paramètres :
 //   R (reseauDuJour), maison et travail ({ lat, lng }), sens ('aller' | 'retour'), heure (minutes depuis minuit),
-//   reglages { marge, marcheMax, corrBus, corrTrain }, moyens (Set), options { veloPliant, trottinettePliable },
+//   reglages { marge, marcheMax, corrBus, corrTrain, accesMax }, moyens (Set), options { veloPliant, trottinettePliable },
 //   contexte { date, ferie, weekend }.
-export function verifier(R, { maison, travail, sens, heure, reglages, moyens, options, contexte, max = 3 }) {
+// Résultat par famille (affichage validé le 5 décembre 2026) :
+//   tc : à pied jusqu'aux arrêts + cars, bus ou trains (3 solutions au plus) ;
+//   hybride : vélo, trottinette, scooter ou voiture combinés aux transports (la meilleure par moyen) ;
+//   directs : tout le trajet sans transport en commun (estimations).
+// Une solution n'est gardée que si aucune autre ne fait aussi bien ou mieux sur tous les points à la fois
+// (heure, correspondances, contraintes, marche).
+export function verifier(R, { maison, travail, sens, heure, reglages, moyens, options, contexte, max = 3, maxHybride = 5 }) {
   const inverse = sens === 'retour';
   const limite = inverse ? -heure : heure - reglages.marge;
   const directs = directsPour(maison, travail, moyens, { sens, heure, reglages });
-  if (!moyens.has('tc')) return { solutions: [], directs, raisons: [], limite };
+  const vide = { tc: [], hybride: [], directs, raisons: [], raisonsHybride: [], limite, hybrideTeste: false };
+  if (!moyens.has('tc')) return vide;
   const distMaison = R.pos.map((p) => distanceKm(maison, p));
   const distTravail = R.pos.map((p) => distanceKm(travail, p));
   const voisins = voisinsAPied(R.pos, reglages.marcheMax);
-  const passe = (lim) => {
+  const tous = profils(moyens, options);
+  const passe = (liste, lim) => {
     const candidats = [];
-    for (const profil of profils(moyens, options)) {
+    for (const profil of liste) {
       candidats.push(...rechercheProfil(R, { profil, limite: lim, inverse, reglages, contexte, voisins, distMaison, distTravail }));
     }
     return trier(R, candidats, { inverse, heure, reglages, contexte, maison, travail });
   };
-  // 1re recherche : les meilleures solutions ; puis, s'il en manque, la solution précédente (aller : arriver
-  // plus tôt) ou suivante (retour : partir plus tard), jusqu'à `max` solutions.
-  const solutions = [];
+
+  // Transports en commun (à pied aux deux bouts) : les 2 meilleures, puis la précédente (aller : arriver plus tôt)
+  // ou la suivante (retour : partir plus tard), jusqu'à `max` solutions.
+  const aPied = tous.filter((p) => p.id === 'pied');
+  const tc = [];
   const vues = new Set();
   const prendre = (liste, n) => {
     let pris = 0;
-    for (const s of liste) {
-      if (solutions.length >= max || pris >= n) break;
-      if (vues.has(s.courses)) continue;
-      vues.add(s.courses); solutions.push(s); pris++;
+    for (const x of liste) {
+      if (tc.length >= max || pris >= n) break;
+      if (vues.has(x.courses)) continue;
+      vues.add(x.courses); tc.push(x); pris++;
     }
     return pris;
   };
-  const premiere = passe(limite);
-  prendre(premiere, 2);
+  prendre(passe(aPied, limite), 2);
   let lim = limite;
-  for (let essai = 0; essai < 3 && solutions.length < max && solutions.length; essai++) {
-    const ref = solutions[solutions.length - 1];
+  for (let essai = 0; essai < 3 && tc.length < max && tc.length; essai++) {
+    const ref = tc[tc.length - 1];
     lim = inverse ? Math.min(lim, -(ref.depart + 1)) : Math.min(lim, ref.arrivee - 1);
-    if (!prendre(passe(lim), 1)) break;
+    if (!prendre(passe(aPied, lim), 1)) break;
   }
-  const raisons = solutions.length ? [] : diagnostic(R, { maison, travail, inverse, limite, heure, reglages, distMaison, distTravail });
-  return { solutions, directs, raisons, limite };
+  const raisons = tc.length ? [] : diagnostic(R, { maison, travail, inverse, limite, heure, reglages, distMaison, distTravail });
+
+  // Hybride : la meilleure solution pour chaque façon d'utiliser un véhicule ; une solution qui prend les mêmes
+  // cars ou trains qu'une solution à pied sans faire gagner plus de 10 min n'apporte rien et n'est pas gardée.
+  const vehicules = tous.filter((p) => p.id !== 'pied');
+  const hybride = [];
+  if (vehicules.length) {
+    const parProfil = new Map();
+    for (const x of passe(vehicules, limite)) {
+      const doublon = tc.find((t) => t.courses === x.courses);
+      if (doublon && (inverse ? x.arrivee > doublon.arrivee - 10 : x.depart < doublon.depart + 10)) continue;
+      if (!parProfil.has(x.profil.id)) parProfil.set(x.profil.id, x);
+    }
+    // Une combinaison beaucoup plus longue que la plus rapide trouvée (+50 % et +30 min) n'est pas gardée.
+    const liste = [...parProfil.values()];
+    const plusCourte = Math.min(...liste.map((x) => x.arrivee - x.depart), ...tc.map((x) => x.arrivee - x.depart));
+    // Ni une combinaison qui prend plus d'une fois et demie le temps du même véhicule sur tout le trajet.
+    const direct = (m) => directs.find((x) => x.moyen === m)?.min ?? INFINI;
+    hybride.push(...liste.filter((x) => { const d = x.arrivee - x.depart; return d <= Math.max(plusCourte * 1.5, plusCourte + 30) && d <= direct(x.profil.maison) * 1.5; })
+      .sort((a, b) => meilleure(a, b, inverse)).slice(0, maxHybride));
+  }
+  const raisonsHybride = vehicules.length && !hybride.length
+    ? [`Aucune combinaison utile trouvée avec ${reglages.accesMax ?? ACCES_DEFAUT} min au plus pour rejoindre un arrêt${tc.length ? ' (ou elle ne fait pas mieux que les transports en commun à pied)' : ''}.`]
+    : [];
+  return { tc, hybride, directs, raisons, raisonsHybride, limite, hybrideTeste: vehicules.length > 0 };
 }
 
 // Regroupe les candidats : une solution par suite de cars, bus ou trains (les autres moyens possibles pour la même

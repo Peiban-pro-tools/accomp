@@ -7,9 +7,11 @@ import { vueCarte } from './views/carte.js';
 import { vueProspection } from './views/prospection.js';
 import { vueLogement } from './views/logement.js';
 import { themeValide } from './lib/themes.js';
+import { installerFeuilles } from './lib/feuille-mobile.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
 
 const app = document.getElementById('app');
+installerFeuilles(); // téléphone : panneaux de la carte à trois hauteurs, un seul à la fois
 let demonter = null;
 let session = null;
 
