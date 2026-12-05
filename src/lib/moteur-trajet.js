@@ -146,6 +146,9 @@ export function profils(moyens, { veloPliant, trottinettePliable }) {
   }
   if (moyens.has('velo')) liste.push({ id: 'velo-bord', maison: 'velo', travail: 'velo', objet: veloPliant ? 'velo-pliant' : 'velo' });
   if (moyens.has('trottinette') && trottinettePliable) liste.push({ id: 'trottinette-bord', maison: 'trottinette', travail: 'trottinette', objet: 'trottinette' });
+  // Voiture garée à la gare, trottinette pliée ou vélo pliant sortis du coffre pour la suite (demande du 5 décembre 2026).
+  if (moyens.has('voiture') && moyens.has('trottinette') && trottinettePliable) liste.push({ id: 'voiture-trottinette', maison: 'voiture', travail: 'trottinette', objet: 'trottinette', gare: 'voiture' });
+  if (moyens.has('voiture') && moyens.has('velo') && veloPliant) liste.push({ id: 'voiture-velo', maison: 'voiture', travail: 'velo', objet: 'velo-pliant', gare: 'voiture' });
   return liste;
 }
 
@@ -303,11 +306,14 @@ export function verifier(R, { maison, travail, sens, heure, reglages, moyens, op
   const vehicules = tous.filter((p) => p.id !== 'pied');
   const hybride = [];
   if (vehicules.length) {
+    // La meilleure pour chaque moyen et chaque arrêt où on le laisse (une gare proche avec plus de
+    // correspondances, une gare plus loin avec un train direct… : à comparer, notamment pour les frais).
     const parProfil = new Map();
     for (const x of passe(vehicules, limite)) {
       const doublon = tc.find((t) => t.courses === x.courses);
       if (doublon && (inverse ? x.arrivee > doublon.arrivee - 10 : x.depart < doublon.depart + 10)) continue;
-      if (!parProfil.has(x.profil.id)) parProfil.set(x.profil.id, x);
+      const cle = `${x.profil.id}|${x.arretDomicile}`;
+      if (!parProfil.has(cle)) parProfil.set(cle, x);
     }
     // Une combinaison beaucoup plus longue que la plus rapide trouvée (+50 % et +30 min) n'est pas gardée.
     const liste = [...parProfil.values()];
@@ -318,7 +324,7 @@ export function verifier(R, { maison, travail, sens, heure, reglages, moyens, op
       .sort((a, b) => meilleure(a, b, inverse)).slice(0, maxHybride));
   }
   const raisonsHybride = vehicules.length && !hybride.length
-    ? [`Aucune combinaison utile trouvée avec ${reglages.accesMax ?? ACCES_DEFAUT} min au plus pour rejoindre un arrêt${tc.length ? ' (ou elle ne fait pas mieux que les transports en commun à pied)' : ''}.`]
+    ? [`Aucune combinaison utile ce jour-là à cette heure avec ${reglages.accesMax ?? ACCES_DEFAUT} min au plus pour rejoindre un arrêt${tc.length ? ' (ou elle ne fait pas mieux que les transports en commun à pied)' : ''}.`]
     : [];
   return { tc, hybride, directs, raisons, raisonsHybride, limite, hybrideTeste: vehicules.length > 0 };
 }
@@ -338,6 +344,7 @@ function trier(R, candidats, { inverse, heure, reglages, contexte, maison, trava
   liste = liste.filter((x) => !liste.some((y) => y !== x && y.profil.id === x.profil.id
     && (inverse ? y.arrivee <= x.arrivee : y.depart >= x.depart)
     && y.correspondances <= x.correspondances && y.contraintes.length <= x.contraintes.length
+    && y.accesDomicile <= x.accesDomicile + 0.5
     && meilleure(y, x, inverse) < 0));
   liste.sort((a, b) => meilleure(a, b, inverse));
   // Même suite de cars, bus ou trains avec un autre moyen : une seule solution, les autres moyens en variantes.
@@ -417,11 +424,14 @@ function construireSolution(R, c, rides, marches, { inverse, heure, reglages, co
     const arretGare = inverse ? dernier.vers : premier.de;
     const lib = MOYENS[p.gare].court;
     if ((p.gare === 'velo' || p.gare === 'trottinette') && ABRIS_VELO[arretGare]) ajouter(notes, `Stationnement : ${ABRIS_VELO[arretGare]}`);
-    else ajouter(contraintes, `${lib} garé à ${nomArret(arretGare)} : stationnement à vérifier sur place`);
+    else ajouter(contraintes, `${lib} ${p.gare === 'voiture' || p.gare === 'trottinette' ? 'garée' : 'garé'} à ${nomArret(arretGare)} : stationnement à vérifier sur place`);
   }
   const attenteTravail = inverse ? 0 : heure - reglages.marge - arrivee;
+  // Temps passé avec le moyen côté domicile (voiture jusqu'à la gare…) : moins, c'est moins de frais.
+  const accesDomicile = c.acces;
+  const arretDomicile = inverse ? dernier.vers : premier.de;
   return {
-    profil: p, etapes, contraintes, notes, depart, arrivee, attenteTravail,
+    profil: p, etapes, contraintes, notes, depart, arrivee, attenteTravail, accesDomicile, arretDomicile,
     courses: rides.map((r) => r.course).join(','), rides, correspondances: rides.length - 1
   };
 }

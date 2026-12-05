@@ -611,7 +611,8 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .lien-retour { align-self: flex-start; background: none; border: 0; padding: 4px 0; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; }
 .detail-solution { display: flex; flex-direction: column; gap: 6px; }
 .detail-solution .solution { border: 0; padding: 0; }
-.liste-vide { margin: 0; }
+.liste-vide { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.message-autre-heure { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FBEFE0; color: #7A410E; font-size: 14px; font-weight: 500; }
 .legende-verdicts { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--texte-2); }
 .legende-verdicts span { display: inline-flex; align-items: center; gap: 6px; }
 .legende-verdicts .point-verdict { width: 12px; height: 12px; }
@@ -646,3 +647,12 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 }
 @media (min-width: 761px) { .haut-feuille { display: none; } }
 @media (prefers-reduced-motion: reduce) { .page-carte .fiche[data-hauteur], .panneau-filtres[data-hauteur] { transition: none; } }
+
+/* Vérifier un trajet : carte épurée (pastilles cachées, couleurs des communes atténuées), communes traversées */
+.zone-carte.carte-epuree .leaflet-marker-pane, .zone-carte.carte-epuree .leaflet-shadow-pane { display: none; }
+.zone-carte.carte-epuree .leaflet-communes-pane { opacity: .3; }
+.case-epuree { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; color: var(--texte-2); }
+.case-epuree input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.communes-traversees { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--accent-doux); font-size: 13px; }
+.communes-traversees strong { font-size: 13px; color: var(--accent); }
+.communes-traversees p { margin: 0; line-height: 1.5; }

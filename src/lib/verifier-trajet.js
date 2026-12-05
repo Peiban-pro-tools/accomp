@@ -7,6 +7,7 @@ import { centreCommune } from './apercu.js';
 import { barreOutils, chargerTransports } from './transports.js';
 import * as H from './horaires.js';
 import { feuilleReduite } from './feuille-mobile.js';
+import { morceauTrace, routeIGN, communesTraversees } from './trace-itineraire.js';
 import { MOYENS, reseauDuJour, verifier, distanceKm, DETOUR, ACCES_DEFAUT, LONG_QUOTIDIEN, estTrain } from './moteur-trajet.js';
 
 const GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
@@ -21,6 +22,8 @@ const memoire = {
   date: null, autreJour: false, sens: 'aller', heureAller: '08:00', heureRetour: '17:00',
   moyens: new Set(['pied', 'tc']), veloPliant: false, trottinettePliable: true,
   marge: 5, marcheMax: 1000, corrBus: 5, corrTrain: 10, accesMax: ACCES_DEFAUT,
+  epure: true, // carte épurée pendant la vérification : pastilles des structures, entreprises, logements cachées
+  communes: null, // communes traversées par la solution affichée sur la carte
   // Affichage des résultats : famille ouverte ('tc' | 'hybride' | 'directs'), solution détaillée, solution sur la carte.
   resultat: null, famille: null, detail: null, surCarte: null
 };
@@ -168,6 +171,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       <span class="poignee" aria-hidden="true"></span>
       <div class="fiche-haut"><span class="sur-titre">Vérifier un trajet</span><button type="button" class="bouton-fermer" data-v="fermer" aria-label="Fermer la vérification de trajet">${icon('fermer', 16)}</button></div>
       <h2>Est-ce faisable avec ses moyens&nbsp;?</h2>
+      <label class="case-epuree"><input type="checkbox" data-epure${memoire.epure ? ' checked' : ''}>Cacher les pastilles de la carte (structures, entreprises, logements)</label>
       ${blocLieu('maison')}
       ${blocLieu('travail')}
       <datalist id="verif-communes">${nomsCommunes.map((c) => `<option value="${esc(c.nom)}">`).join('')}</datalist>
@@ -242,11 +246,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     const resume = [`${duree(total)} en tout`, `${s.correspondances} correspondance${s.correspondances > 1 ? 's' : ''}`];
     if (aller && s.attenteTravail >= 1) resume.push(`arrivée ${duree(s.attenteTravail)} avant l'heure (marge comprise)`);
     if (!aller && s.depart - memoire.resultat.heure >= 1) resume.push(`${duree(s.depart - memoire.resultat.heure)} d'attente après le travail`);
-    const variantes = (s.variantes || []).map((id) => {
-      if (id === 'pied') return 'à pied jusqu\'à l\'arrêt';
-      const [m, type] = id.split('-');
-      return `${MOYENS[m].libelle.toLowerCase()} ${type === 'bord' ? 'emporté à bord' : 'garé à l\'arrêt'}`;
-    });
+    const variantes = (s.variantes || []).map(libelleVariante);
     const actif = memoire.surCarte === cle;
     return `<article class="solution">
       <div class="solution-haut"><span class="verdict verdict-${v === 'vert' ? 'faisable' : 'avec-contraintes'}">${VERDICTS[v]}</span><span class="solution-moyen">${esc(libelleProfil(s.profil))}</span></div>
@@ -257,7 +257,19 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       ${s.notes.length ? `<ul class="notes-solution">${s.notes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${variantes.length ? `<p class="petite-note">Même trajet possible : ${esc(variantes.join(' ; '))}.</p>` : ''}
       <button type="button" class="bouton bouton-secondaire bouton-petit" data-v="carte" data-cle="${cle}" aria-pressed="${actif}">${actif ? 'Retirer de la carte' : 'Voir sur la carte'}</button>
+      ${htmlCommunes(cle)}
     </article>`;
+  }
+
+  // Communes traversées (dans l'Aude), connues une fois la solution affichée sur la carte.
+  function htmlCommunes(cle) {
+    if (memoire.surCarte !== cle) return '';
+    const cm = memoire.communes;
+    if (!cm || cm.cle !== cle) return '<p class="petite-note">Calcul du tracé et des communes traversées…</p>';
+    if (!cm.liste.length) return '';
+    return `<div class="communes-traversees"><strong>Communes traversées dans l'Aude (${cm.liste.length})</strong>
+      <p>${cm.liste.map((x) => esc(x.nom)).join(' · ')}</p>
+      ${cm.ign ? '' : '<p class="petite-note">Une partie du tracé n\'a pas pu être calculée par l\'IGN : trait direct, communes approximatives.</p>'}</div>`;
   }
 
   function htmlDirect(d, cle) {
@@ -272,14 +284,23 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       <p class="petite-note">${duree(d.min)} · environ ${km(d.km)} (estimation : distance à vol d'oiseau × 1,3, sans relief ni trafic)</p>
       ${note ? `<ul class="contraintes"><li>${esc(note)}</li></ul>` : ''}
       <button type="button" class="bouton bouton-secondaire bouton-petit" data-v="carte" data-cle="${cle}" aria-pressed="${actif}">${actif ? 'Retirer de la carte' : 'Voir sur la carte'}</button>
+      ${htmlCommunes(cle)}
     </article>`;
   }
 
   function libelleProfil(p) {
     if (p.id === 'pied') return 'À pied + transports';
     if (p.id.endsWith('-bord')) return `${MOYENS[p.maison].court} emporté à bord`;
+    if (p.gare && p.travail !== 'pied') return `${MOYENS[p.maison].court} jusqu'à l'arrêt + ${MOYENS[p.travail].court.toLowerCase()} pliable`;
     return `${MOYENS[p.maison].court} jusqu'à l'arrêt`;
   }
+  const libelleVariante = (id) => {
+    if (id === 'pied') return 'à pied jusqu\'à l\'arrêt';
+    const [m, type] = id.split('-');
+    if (type === 'bord') return `${MOYENS[m].libelle.toLowerCase()} emporté à bord`;
+    if (type === 'gare') return `${MOYENS[m].libelle.toLowerCase()} ${m === 'voiture' || m === 'trottinette' ? 'garée' : 'garé'} à l'arrêt`;
+    return `${MOYENS[m].libelle.toLowerCase()} garée à l'arrêt, ${MOYENS[type].libelle.toLowerCase()} pliable ensuite`;
+  };
 
   // Ce que montre chaque famille : liste (avec verdict), meilleure solution, ou pourquoi il n'y a rien.
   function familles(res) {
@@ -330,7 +351,11 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       </div>`;
     }
     if (!f.lignes.length) {
-      return `<div class="liste-vide"><ul class="raisons">${f.raisons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      const autre = res.autreHeure?.[cle];
+      const texteAutre = autre ? (res.sens === 'aller'
+        ? `Pas possible pour ${heureTexte(res.heure)} ce jour-là. Première arrivée possible : ${heureTexte(autre.s.arrivee, Math.ceil)} (départ ${heureTexte(autre.s.depart, Math.floor)}, ${esc(libelleProfil(autre.s.profil).toLowerCase())}).`
+        : `Pas possible en partant à ${heureTexte(res.heure)} ce jour-là. Il faudrait quitter le travail à ${heureTexte(autre.heure)} au plus tard (arrivée ${heureTexte(autre.s.arrivee, Math.ceil)}, ${esc(libelleProfil(autre.s.profil).toLowerCase())}).`) : '';
+      return `<div class="liste-vide">${texteAutre ? `<p class="message-autre-heure">${texteAutre}</p>` : ''}<ul class="raisons">${f.raisons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
         ${cle === 'tc' && res.relache ? `<p class="petite-note">Avec 2 km de marche au plus : départ ${heureTexte(res.relache.depart, Math.floor)}, arrivée ${heureTexte(res.relache.arrivee, Math.ceil)}. Changez la marche maximale dans les réglages pour voir le détail.</p>` : ''}
         ${cle === 'hybride' && res.relacheHybride ? `<p class="petite-note">Avec 45 min au plus pour rejoindre un arrêt : ${esc(libelleProfil(res.relacheHybride.profil).toLowerCase())}, départ ${heureTexte(res.relacheHybride.depart, Math.floor)}, arrivée ${heureTexte(res.relacheHybride.arrivee, Math.ceil)}. Changez ce temps dans les réglages pour voir le détail.</p>` : ''}
         ${cle === 'hybride' && !res.relacheHybride ? '<p class="petite-note">Le temps maximal pour rejoindre un arrêt se change dans les réglages.</p>' : ''}</div>`;
@@ -371,6 +396,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
 
   // ------------------------------------------------------------ Carte
 
+  // Tracé qui suit les lignes et les routes ; les communes traversées sont calculées à la fin (affichées dans le détail).
   function montrerSurCarte(cle) {
     const res = memoire.resultat;
     const c = obtenirCarte();
@@ -380,35 +406,53 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     if (!s) return;
     memoire.surCarte = cle;
     const { R } = res;
-    if (famille === 'directs') {
-      const a = res.maisonPt; const b = res.travailPt;
-      c.afficherItineraire({
-        traits: [{ coords: [[a.lat, a.lng], [b.lat, b.lng]], couleur: '#1E2420', pointille: true }],
-        points: [{ lat: a.lat, lng: a.lng, libelle: 'Domicile', grand: true }, { lat: b.lat, lng: b.lng, libelle: 'Travail', grand: true }]
-      });
-      return;
-    }
-    const pt = (id) => [R.arrets[id].lat, R.arrets[id].lng];
-    const traits = []; const points = [];
     const debut = res.sens === 'aller' ? res.maisonPt : res.travailPt;
     const fin = res.sens === 'aller' ? res.travailPt : res.maisonPt;
-    let precedent = [debut.lat, debut.lng];
-    for (const e of s.etapes) {
-      if (e.type === 'ligne') {
+    const ll = (p) => [p.lat, p.lng];
+    const pt = (id) => [R.arrets[id].lat, R.arrets[id].lng];
+    // Segments : { coords, couleur, pointille, route: { de, vers, moyen } (à demander à l'IGN) }
+    const segments = []; const points = [];
+    if (famille === 'directs') {
+      segments.push({ coords: [ll(debut), ll(fin)], couleur: '#1E2420', pointille: true, route: { de: debut, vers: fin, moyen: s.moyen } });
+    } else {
+      const lignes = s.etapes.filter((e) => e.type === 'ligne');
+      lignes.forEach((e, i) => {
         const r = e.ride; const co = r.co;
-        const coords = [];
-        for (let n = r.n1; n <= r.n2; n += 2) { const i2 = co.p[n] >= 0 ? co.p[n] : -co.p[n] - 1; const id = co.a[i2]; if (R.arrets[id]) coords.push(pt(id)); }
-        if (precedent) traits.push({ coords: [precedent, coords[0]], couleur: '#1E2420', pointille: true });
-        traits.push({ coords, couleur: R.metas[co.lid]?.col || '#1E2420' });
-        points.push({ lat: coords[0][0], lng: coords[0][1], libelle: `${heureTexte(r.tDepart)} ${e.de}` });
-        points.push({ lat: coords[coords.length - 1][0], lng: coords[coords.length - 1][1], libelle: `${heureTexte(r.tArrivee)} ${e.vers}` });
-        precedent = coords[coords.length - 1];
-      }
+        const arrets = [];
+        for (let k = r.n1; k <= r.n2; k += 2) { const ia = co.p[k] >= 0 ? co.p[k] : -co.p[k] - 1; const id = co.a[ia]; if (R.arrets[id]) arrets.push(pt(id)); }
+        if (!arrets.length) return;
+        const morceau = estTrain(co.cat) ? null : morceauTrace(R.metas[co.lid]?.traces, arrets[0], arrets[arrets.length - 1]);
+        // Avant la ligne : accès depuis le départ, ou correspondance à pied depuis la ligne précédente.
+        if (i === 0) {
+          const j = s.etapes.find((x) => x.type === 'jambe' && !x.correspondance);
+          segments.push({ coords: [ll(debut), arrets[0]], couleur: '#1E2420', pointille: true, route: { de: debut, vers: { lat: arrets[0][0], lng: arrets[0][1] }, moyen: j?.moyen || 'pied' } });
+        } else {
+          const prec = segments[segments.length - 1].coords;
+          segments.push({ coords: [prec[prec.length - 1], arrets[0]], couleur: '#1E2420', pointille: true });
+        }
+        segments.push({ coords: morceau || arrets, couleur: R.metas[co.lid]?.col || '#1E2420' });
+        points.push({ lat: arrets[0][0], lng: arrets[0][1], libelle: `${heureTexte(r.tDepart)} ${e.de}` });
+        points.push({ lat: arrets[arrets.length - 1][0], lng: arrets[arrets.length - 1][1], libelle: `${heureTexte(r.tArrivee)} ${e.vers}` });
+      });
+      const derniere = [...s.etapes].reverse().find((x) => x.type === 'jambe' && !x.correspondance);
+      const prec = segments[segments.length - 1].coords;
+      const depuis = prec[prec.length - 1];
+      segments.push({ coords: [depuis, ll(fin)], couleur: '#1E2420', pointille: true, route: { de: { lat: depuis[0], lng: depuis[1] }, vers: fin, moyen: derniere?.moyen || 'pied' } });
     }
-    traits.push({ coords: [precedent, [fin.lat, fin.lng]], couleur: '#1E2420', pointille: true });
     points.push({ lat: res.maisonPt.lat, lng: res.maisonPt.lng, libelle: 'Domicile', grand: true });
     points.push({ lat: res.travailPt.lat, lng: res.travailPt.lng, libelle: 'Travail', grand: true });
-    c.afficherItineraire({ traits, points });
+    const dessiner = () => c.afficherItineraire({ traits: segments.map(({ coords, couleur, pointille }) => ({ coords, couleur, pointille })), points });
+    dessiner();
+    // Routes de l'IGN, puis communes traversées.
+    const aRouter = segments.filter((x) => x.route);
+    Promise.all(aRouter.map((x) => routeIGN(x.route.de, x.route.vers, x.route.moyen).then((r) => {
+      if (r) { x.coords = r.coords; x.ign = r; }
+    }))).then(() => {
+      if (memoire.surCarte !== cle || memoire.resultat !== res) return;
+      dessiner();
+      memoire.communes = { cle, liste: communesTraversees(segments.map((x) => x.coords)), ign: aRouter.every((x) => x.ign) };
+      maj();
+    });
   }
 
   // ------------------------------------------------------------ Calcul
@@ -441,7 +485,19 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       if (sortie.hybrideTeste && !sortie.hybride.length && reglages.accesMax < 45) {
         relacheHybride = verifier(R, { ...params, reglages: { ...reglages, accesMax: 45 } }).hybride[0] || null;
       }
-      memoire.resultat = { R, sortie, relache, relacheHybride, hors, sens, heure, date, marge: memoire.marge, moyens, maisonPt: maison, travailPt: travail, travail: memoire.travail.lieu };
+      // Rien ce jour-là à cette heure : quelle est la première heure possible (aller) ou la dernière (retour) ?
+      // Essais toutes les 30 min, jusqu'à 5 heures d'écart.
+      const autreHeure = {};
+      const vides = ['tc', 'hybride'].filter((f) => moyens.has('tc') && (f === 'tc' || sortie.hybrideTeste) && !sortie[f].length && !(f === 'hybride' && relacheHybride));
+      for (let ecart = 30; vides.length && ecart <= 300; ecart += 30) {
+        const h = sens === 'aller' ? heure + ecart : heure - ecart;
+        if (h < 0 || h > 1439) break;
+        const essai = verifier(R, { ...params, heure: h });
+        for (const f of [...vides]) {
+          if (essai[f].length) { autreHeure[f] = { heure: h, s: essai[f][0] }; vides.splice(vides.indexOf(f), 1); }
+        }
+      }
+      memoire.resultat = { R, sortie, relache, relacheHybride, autreHeure, hors, sens, heure, date, marge: memoire.marge, moyens, maisonPt: maison, travailPt: travail, travail: memoire.travail.lieu };
       // Rien n'est ouvert d'office : les trois pastilles résument, un clic ouvre la liste.
       memoire.famille = null; memoire.detail = null;
       etat.calcul = false;
@@ -460,6 +516,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
   function maj() {
     bouton.setAttribute('aria-pressed', String(etat.ouvert));
     zoneCarte.classList.toggle('verifier-ouvert', etat.ouvert && !etat.choixPoint);
+    zoneCarte.classList.toggle('carte-epuree', etat.ouvert && memoire.epure);
     cadre.classList.toggle('choix-point', Boolean(etat.choixPoint));
     panneau.hidden = !etat.ouvert || Boolean(etat.choixPoint);
     if (panneau.hidden) return;
@@ -558,6 +615,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       if (centre) { t.value = ''; choisirLieu(t.dataset.commune, centre, `${idxRef.nomCommune.get(code)} (centre de la commune)`); }
       return;
     }
+    if (t.matches('[data-epure]')) { memoire.epure = t.checked; return maj(); }
     if (t.dataset.moyen) { if (t.checked) memoire.moyens.add(t.dataset.moyen); else memoire.moyens.delete(t.dataset.moyen); invalider(); return maj(); }
     if (t.dataset.option) { memoire[t.dataset.option] = t.checked; invalider(); return maj(); }
     if (t.dataset.reglage) { memoire[t.dataset.reglage] = Number(t.value); memoire.reglagesOuverts = true; invalider(); return maj(); }
@@ -610,7 +668,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       cadre.removeEventListener('click', surClicCarte, true);
       bouton.remove();
       panneau.remove();
-      zoneCarte.classList.remove('verifier-ouvert');
+      zoneCarte.classList.remove('verifier-ouvert', 'carte-epuree');
     }
   };
 }
