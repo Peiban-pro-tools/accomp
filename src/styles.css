@@ -399,8 +399,44 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .leviers .petite-note { margin-top: 12px; }
 .page-logement .petite-note a { color: var(--accent); }
 @media (max-width: 760px) {
-  .page-logement .legende-carte { left: 12px; bottom: 16px; max-width: 200px; padding: 8px 10px; font-size: 11px; }
+  .page-logement .legende-carte { left: 12px; bottom: 72px; max-width: 200px; padding: 8px 10px; font-size: 11px; }
   .page-logement .legende-carte ul { gap: 2px; }
   .page-logement .legende-carte li span { width: 12px; height: 12px; }
   .page-logement .fiche .chiffres .ligne { font-size: 13px; }
+}
+
+/* ---------- Temps de trajet ---------- */
+.bouton-trajet { position: absolute; left: 16px; top: 16px; z-index: 1000; height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; border: 1px solid var(--bordure-champ); background: #FFFFFF; color: var(--texte); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(30, 36, 32, .12); }
+.bouton-trajet:hover { color: var(--accent); border-color: var(--accent); }
+.bouton-trajet[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.zone-carte.trajet-ouvert > .fiche:not(.panneau-trajet) { display: none; }
+.panneau-trajet[hidden] { display: none !important; }
+.cadre-carte.choix-point, .cadre-carte.choix-point .leaflet-interactive { cursor: crosshair !important; }
+.panneau-trajet h2 { font-size: 20px; }
+.panneau-trajet .rubrique > strong { font-size: 13px; color: var(--accent); }
+.choix-lieu { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.choix-lieu > .bouton { align-self: flex-start; }
+.choix-lieu[hidden] { display: none; }
+.lien-changer { align-self: flex-start; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+.resultat-trajet { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 8px; }
+.choix-lieu .bouton[aria-pressed="true"] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent); }
+.champ-trajet { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texte-2); margin: 0; }
+.champ-trajet input { height: 42px; border: 1px solid var(--bordure-champ); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--texte); min-width: 0; }
+.ligne-adresse { display: flex; gap: 8px; }
+.ligne-adresse input { flex: 1; }
+.ligne-adresse .bouton { height: 42px; }
+.lieu-choisi { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; font-weight: 600; margin: 0; }
+.lieu-choisi svg { flex: none; margin-top: 2px; color: var(--accent); }
+.liste-adresses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.liste-adresses button { width: 100%; text-align: left; min-height: 40px; padding: 6px 10px; border: 1px solid var(--bordure); border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 14px; cursor: pointer; }
+.liste-adresses button:hover { border-color: var(--accent); color: var(--accent); }
+.ligne-pilules { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.types-zone { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.types-zone li { display: flex; align-items: center; gap: 6px; }
+.types-zone .rond { width: 12px; height: 12px; border-radius: 50%; }
+@media (max-width: 760px) {
+  .page-carte .bouton-trajet { left: auto; top: auto; right: 68px; bottom: 16px; }
+  .page-carte .zone-carte.trajet-ouvert .bouton-trajet { display: none; }
+  .page-carte .panneau-trajet { max-height: 52%; }
+  .page-carte .panneau-trajet h2 { font-size: 18px; }
 }

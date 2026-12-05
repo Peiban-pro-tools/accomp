@@ -13,6 +13,8 @@ const P = {
   contact: '<path d="M4 5h16v11H8l-4 4zM8 10h8"/>',
   loupe: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   fermer: '<path d="M6 6l12 12M18 6L6 18"/>',
+  horloge: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  repere: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   recadrer: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   agrandir: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   reduire: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',

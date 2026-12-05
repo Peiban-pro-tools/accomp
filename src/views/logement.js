@@ -6,6 +6,7 @@ import { creerCarte, sansAccueil } from '../lib/carte.js';
 import { chargerLogement } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { ligneThemes, lienTheme } from '../lib/themes.js';
+import { installerTrajet } from '../lib/trajet.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -365,6 +366,7 @@ export function vueLogement(ref, params = {}) {
       const page = racine.querySelector('.page-logement');
       const plein = installerPleinEcran(racine, page, filtres, () => true);
       let detruit = false;
+      let trajet = null;
 
       // Structures : toutes masquées, sauf le type Logement quand le bouton est activé.
       const masques = () => new Set(Object.keys(TYPES).filter((k) => !(etat.structures && k === 'logement')));
@@ -388,6 +390,7 @@ export function vueLogement(ref, params = {}) {
       });
 
       function ouvrir(changements) {
+        if (trajet && (changements.commune || changements.selection || changements.liste)) trajet.fermer();
         Object.assign(etat, changements);
         maj();
         fiche.scrollTop = 0;
@@ -448,15 +451,37 @@ export function vueLogement(ref, params = {}) {
       };
       racine.addEventListener('click', surClic);
       carte.zoomer(etat.bassin, false);
+      // Temps de trajet : loyer T1-T2 et tension de chaque commune ; loyer médian de la zone.
+      trajet = installerTrajet({
+        cadre, carte: () => carte, ref,
+        infoCommune: (code) => {
+          if (!D()) return '';
+          const l = loyer(code, 't1t2');
+          const t = demandes(code, 'petits');
+          const tension = t && t.attributions ? ` · tension ${virgule(t.demandes / t.attributions)}` : t && t.demandes ? ' · aucune attribution' : '';
+          return l ? `T1-T2 ${euros(l.mois)}${tension}` : '';
+        },
+        resume: (zone, communes) => {
+          if (!D()) return '';
+          const montants = communes.map((c) => loyer(c.code, 't1t2')?.mois).filter((v) => v != null);
+          const relevees = communes.filter((c) => D().demande.has(c.code)).length;
+          return `<div class="chiffres">
+            <div class="ligne"><span>Loyer privé T1-T2 médian des communes</span><strong>${montants.length ? euros(mediane(montants)) : '[à venir]'}</strong></div>
+            <div class="ligne"><span>Villes relevées (logement social)</span><strong>${nombre(relevees)}</strong></div>
+          </div>`;
+        },
+        surCommune: (code) => ouvrir({ commune: code, selection: null, liste: null })
+      });
       maj();
 
       chargerLogement()
-        .then((d) => { if (detruit) return; etat.donnees = d; carte.colorierCommunes(); maj(); })
+        .then((d) => { if (detruit) return; etat.donnees = d; carte.colorierCommunes(); maj(); trajet.rafraichir(); })
         .catch((e) => { if (detruit) return; etat.erreur = `${e.message}. Vérifiez la connexion internet, puis rechargez la page.`; maj(); });
 
       return () => {
         detruit = true;
         racine.removeEventListener('click', surClic);
+        trajet.detruire();
         plein.detruire();
         carte.detruire();
       };

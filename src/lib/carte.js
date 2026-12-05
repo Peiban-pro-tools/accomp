@@ -280,6 +280,50 @@ export function creerCarte(conteneur, options) {
     marqueursEntreprises.get(siret)?.setIcon(iconePastille('entreprise', siret === selectionCourante, oui));
   }
 
+  // ---------------------------------------------------------------- Temps de trajet
+  // Zone atteignable dessinée par-dessus la carte : hors zone atténué (jamais effacé), zone en contour accent,
+  // bande intérieure (moins de la moitié du temps) un peu plus marquée. Rien n'est cliquable dans ce volet.
+  const voletTrajet = carte.createPane('trajet');
+  voletTrajet.style.zIndex = 620;
+  voletTrajet.style.pointerEvents = 'none';
+  let couchesTrajet = [];
+  const versLeaflet = (anneau) => anneau.map(([lng, lat]) => [lat, lng]);
+  const polygones = (geom) => (geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates);
+  function effacerZone() {
+    for (const c of couchesTrajet) c.remove();
+    couchesTrajet = [];
+  }
+  function afficherZone(zone) {
+    effacerZone();
+    if (!zone) return;
+    const opts = { pane: 'trajet', interactive: false };
+    // Masque : un grand rectangle percé par la zone ; les trous de la zone (endroits non atteints) restent atténués.
+    const monde = [[-89, -179], [-89, 179], [89, 179], [89, -179]];
+    const ext = polygones(zone.exterieure);
+    const masque = [[monde, ...ext.map((p) => versLeaflet(p[0]))], ...ext.flatMap((p) => p.slice(1).map((t) => [versLeaflet(t)]))];
+    couchesTrajet.push(L.polygon(masque, { ...opts, stroke: false, fillColor: '#FFFFFF', fillOpacity: 0.6 }));
+    if (zone.interieure) {
+      couchesTrajet.push(L.polygon(polygones(zone.interieure).map((p) => p.map(versLeaflet)), { ...opts, color: ACCENT, weight: 2, dashArray: '6 6', fillColor: ACCENT, fillOpacity: 0.12 }));
+    }
+    couchesTrajet.push(L.polygon(ext.map((p) => p.map(versLeaflet)), { ...opts, color: ACCENT, weight: 3, fill: false }));
+    couchesTrajet.push(L.circleMarker([zone.point.lat, zone.point.lng], { ...opts, radius: 7, color: '#FFFFFF', weight: 3, fillColor: '#1E2420', fillOpacity: 1 }));
+    for (const c of couchesTrajet) c.addTo(carte);
+  }
+  // basMini : place à garder en bas (panneau du temps de trajet sur téléphone).
+  function cadrerZone(zone, basMini = 0) {
+    if (!zone) return;
+    const b = L.geoJSON(zone.exterieure).getBounds();
+    const m = marges();
+    carte.fitBounds(b, { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, Math.max(m.bas, basMini)], animate: true, duration: 0.3 });
+  }
+  const pointDepuisEvenement = (e) => carte.mouseEventToLatLng(e);
+  function cadrerCommune(code) {
+    const f = communesGeo().find((x) => x.properties.code === code);
+    if (!f) return;
+    const m = marges();
+    carte.fitBounds(L.geoJSON(f).getBounds(), { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 13, animate: true, duration: 0.3 });
+  }
+
   function cadrerEntreprises() {
     if (!marqueursEntreprises.size) return;
     const b = L.latLngBounds([...marqueursEntreprises.values()].map((m) => m.getLatLng()));
@@ -293,6 +337,7 @@ export function creerCarte(conteneur, options) {
 
   return {
     zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee, colorierCommunes, choisirCommune,
+    afficherZone, effacerZone, cadrerZone, pointDepuisEvenement, cadrerCommune,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

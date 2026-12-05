@@ -280,3 +280,16 @@ export async function chargerLogement() {
   };
   return cacheLogement;
 }
+
+// Temps de trajet : nombre d'entreprises (effectif connu, 1 salarié et plus) par commune, pour une liste de communes.
+export async function compterEntreprisesParCommunes(codes) {
+  const compte = new Map();
+  if (!codes.length) return compte;
+  for (let debut = 0; ; debut += 1000) {
+    const res = await supabase.from('entreprises').select('commune_insee').eq('lot', 1).in('commune_insee', codes).order('siret').range(debut, debut + 999);
+    const page = verifier(res, 'entreprises');
+    for (const l of page) compte.set(l.commune_insee, (compte.get(l.commune_insee) || 0) + 1);
+    if (page.length < 1000) break;
+  }
+  return compte;
+}

@@ -4,8 +4,9 @@
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE } from '../lib/carte.js';
-import { chargerNaf, chercherEntreprises, compterEntreprises, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
+import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
+import { installerTrajet, dansZone } from '../lib/trajet.js';
 import { ligneThemes, lienTheme, estSiae } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -284,6 +285,7 @@ export function vueProspection(ref, params = {}) {
       // Échap ne quitte pas le plein écran pendant la saisie des coordonnées.
       const plein = installerPleinEcran(racine, page, filtres, () => !etat.edition);
       let carte = null;
+      let trajet = null;
       let minuterie = null;
       let detruit = false;
 
@@ -334,6 +336,7 @@ export function vueProspection(ref, params = {}) {
       }
 
       function ouvrir(ch) {
+        if (trajet && (ch.selection || ch.liste)) trajet.fermer();
         if ('selection' in ch && ch.selection !== etat.selection) Object.assign(etat, { edition: null, effacer: false, erreurCoord: '' });
         Object.assign(etat, ch);
         maj();
@@ -497,6 +500,24 @@ export function vueProspection(ref, params = {}) {
       racine.addEventListener('submit', surEnvoi);
       remplirCommunes();
       construireCarte();
+      // Temps de trajet : entreprises (effectif connu) par commune, structures d'insertion et bassins BMO de la zone.
+      let entreprisesZone = new Map();
+      trajet = installerTrajet({
+        cadre, carte: () => carte, ref,
+        infoCommune: (code) => (entreprisesZone.has(code) ? `${nombre(entreprisesZone.get(code))} entr.` : ''),
+        resume: async (zone, communes) => {
+          entreprisesZone = await compterEntreprisesParCommunes(communes.map((c) => c.code));
+          const total = [...entreprisesZone.values()].reduce((a, b) => a + b, 0);
+          const siae = ref.structures.filter((x) => estSiae(x) && !x.fermee && x.lat != null && dansZone(zone.exterieure, Number(x.lng), Number(x.lat))).length;
+          const codesBassins = [...new Set(communes.map((c) => idx.bassinDeCommune.get(c.code)).filter(Boolean))];
+          return `
+            <div class="chiffres">
+              <div class="ligne"><span>Entreprises (1 salarié et plus) des communes</span><strong>${nombre(total)}</strong></div>
+              <div class="ligne"><span>Structures d'insertion dans la zone</span><strong>${nombre(siae)}</strong></div>
+            </div>
+            ${codesBassins.length ? `<div class="rubrique"><strong>Bassins BMO touchés</strong><span>${codesBassins.map((b) => `<a href="${lienTheme('emploi', b)}">${esc(idx.bassin.get(b)?.nom_affiche || b)}</a>`).join(' · ')}</span></div>` : ''}`;
+        }
+      });
       maj();
 
       chargerNaf().then((naf) => { etat.naf = naf; remplirNaf(); if (!detruit) maj(); })
@@ -515,6 +536,7 @@ export function vueProspection(ref, params = {}) {
         racine.removeEventListener('change', surChangement);
         racine.removeEventListener('input', surSaisie);
         racine.removeEventListener('submit', surEnvoi);
+        trajet.detruire();
         plein.detruire();
         carte.detruire();
       };
