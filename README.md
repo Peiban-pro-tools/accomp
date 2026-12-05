@@ -17,7 +17,7 @@ Ce dépôt ne contient que du code et des données publiques. Aucune clé secrè
 - Les bassins sont dessinés à partir des contours officiels des communes ; leur couleur s'efface quand on zoome. Un groupe de fiches au même endroit s'ouvre en liste dans le panneau.
 - `src/lib/apercu.js` garde l'ancienne carte dessinée (mini-carte de l'accueil, sans fond).
 - Temps de trajet (`src/lib/trajet.js`, bouton sur la carte dans les trois thèmes) : zone atteignable depuis un lieu (ou pour y arriver) en 15, 20, 30 ou 45 min, par le service d'isochrones de l'IGN (`https://data.geopf.fr/navigation/isochrone`, ressource `bdtopo-valhalla`, sans clé, 5 requêtes par seconde au plus). Voiture : temps hors trafic. Scooter 50 cm³ (estimation) : partie commune de la zone « voiture sans autoroute » et de la zone « 45 km/h × durée par la route ». Vélo (estimation) : 15 km/h sur le réseau piéton, sans relief. À pied : profil piéton de l'IGN. Pour 30 et 45 min, bande « moins de la moitié du temps ». Une commune compte si son centre est dans la zone ; les structures selon leur position exacte. Lieu : clic sur la carte, commune (liste locale) ou adresse (géocodage IGN, avec un rappel de ne pas taper l'adresse d'une personne). Rien n'est enregistré : la zone reste en mémoire tant que la page est ouverte.
-- Transports (`src/lib/transports.js`, bouton « Transports » sur la carte) : gares SNCF, arrêts des cars liO et des bus urbains (Citibus, RTCA), aires de covoiturage ; sans horaires. Clic sur un arrêt : lignes qui y passent ; clic sur une ligne : tracé en couleur et arrêts dans l'ordre, sens par sens. Données publiques dans `data/transports/transports-aude.json` (chargé au premier clic). Les communes desservies sont signalées dans la liste du Temps de trajet.
+- Transports (`src/lib/transports.js`, bouton « Transports » sur la carte) : gares SNCF, arrêts des cars liO et des bus urbains (Citibus, RTCA), aires de covoiturage. Clic sur un arrêt ou une gare : départs du jour choisi (ligne par ligne, destination par destination ; trains par axe et par direction) et lignes qui y passent ; clic sur une ligne : tracé en couleur, fiche horaire simplifiée (arrêts principaux) et arrêts dans l'ordre. Mentions automatiques : pas de service le dimanche ou le samedi, période scolaire seulement (vacances de la zone C, académie de Montpellier). Horaires **théoriques** : un avertissement le rappelle sur chaque résultat. Trains : TER (trains et cars) et Intercités, regroupés en 4 axes (Toulouse–Narbonne, Narbonne–Perpignan, Narbonne–Béziers, Carcassonne–Quillan) ; TGV, OUIGO et trains de nuit écartés. Données publiques dans `data/transports/transports-aude.json` et `data/horaires/` (un fichier par ligne, `src/lib/horaires.js`), chargés au premier clic. Les communes desservies sont signalées dans la liste du Temps de trajet.
 - Une seule carte, trois thèmes (`#/carte?theme=structures|emploi|logement`, voir `src/lib/themes.js`).
 - Thème Logement (`src/views/logement.js`) : communes coloriées selon le loyer privé T1-T2 ou T3 et plus (en euros par mois), la tension du logement social (demandes pour 1 attribution, T1-T2 ou T3 et plus, 19 communes relevées) ou le parc social (logements pour 100 résidences principales) ; bassins en contour seul ; fiche par commune ; leviers (fiches du script 07 et simulateur APL de la CAF). Palette séquentielle du jaune au rouge brique, seuils fixes (à revoir si les loyers bougent beaucoup d'une année à l'autre).
 
@@ -64,11 +64,18 @@ Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominat
 2. `python3 scripts/gen_08_loyers_prives.py --appartement A.json --t1t2 B.json --t3plus C.json --maison D.json` (adapter l'année et les surfaces de référence en tête du script si le guide les change).
 3. `python3 scripts/gen_08_loyers_prives.py supabase/08_loyers_prives.sql`, puis coller le script dans l'éditeur SQL de Supabase.
 
-### Mettre à jour les transports (une fois par an, à la rentrée de septembre)
+### Mettre à jour les transports (automatique, chaque lundi)
 
-1. Télécharger et dézipper les fichiers GTFS de liO, Citibus et RTCA (pages transport.data.gouv.fr indiquées en tête de `scripts/gen_transports.py`), les gares de l'Aude (API SNCF) et les aires de covoiturage de l'Aude (Région Occitanie).
-2. `python3 scripts/gen_transports.py --lio DOSSIER_LIO --citibus DOSSIER_CITIBUS --rtca DOSSIER_RTCA --gares gares.json --covoiturage covoiturage.geojson`
-3. Licences : liO et gares SNCF sous ODbL (base dérivée publiée sous la même licence, sources citées dans le fichier et dans le site) ; Citibus, RTCA et covoiturage sous Licence Ouverte 2.0.
+La tâche GitHub « Mettre à jour les transports » (`.github/workflows/maj-transports.yml`) tourne chaque lundi vers 4 h 17 (heure d'hiver) : elle retélécharge tout (`scripts/telecharger_transports.py` lit l'adresse du dernier fichier de chaque réseau dans l'API de transport.data.gouv.fr), refait `data/transports` et `data/horaires`, enregistre le changement dans le dépôt et republie le site. On peut aussi la lancer à la main (onglet Actions → « Mettre à jour les transports » → « Run workflow »).
+
+Sécurité : avec `--controle`, le générateur refuse d'écrire si un réseau perd plus d'un quart de ses lignes, ou la moitié de ses courses avec un nouveau fichier ; la tâche apparaît alors en échec et le site garde les données précédentes.
+
+À la main (même chose, sur un ordinateur) :
+1. `python3 scripts/telecharger_transports.py /tmp/tc` (ajouter `--garder rtca=DOSSIER` pour utiliser un fichier RTCA déjà téléchargé et dézippé).
+2. `python3 scripts/gen_transports.py --controle --lio /tmp/tc/lio --citibus /tmp/tc/citibus --rtca /tmp/tc/rtca --sncf /tmp/tc/sncf --gares /tmp/tc/gares.json --covoiturage /tmp/tc/covoiturage.geojson --vacances /tmp/tc/vacances.json`
+3. Licences : liO, horaires SNCF et gares SNCF sous ODbL (base dérivée publiée sous la même licence, sources citées dans le fichier et dans le site) ; Citibus, RTCA, covoiturage et calendrier scolaire sous Licence Ouverte 2.0.
+
+À surveiller : les fichiers arrivent à échéance (RTCA : 3 janvier 2027 ; Citibus : 2 juillet 2027 ; liO : 31 août 2027 ; SNCF : environ 5 mois glissants). Tant qu'un réseau n'a pas publié son nouveau fichier, le site affiche « horaires publiés jusqu'au … » pour les dates suivantes.
 
 ### Mettre à jour les structures
 

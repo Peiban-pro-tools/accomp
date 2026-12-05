@@ -1,0 +1,62 @@
+name: Mettre à jour les transports
+
+# Chaque lundi matin : retélécharge les horaires (liO, Citibus, RTCA, SNCF), les gares, les aires de covoiturage
+# et les vacances scolaires, refait data/transports et data/horaires, et publie le site si quelque chose a changé.
+# Le générateur refuse d'écrire si un réseau perd plus d'un quart de ses lignes (--controle) : rien n'est alors modifié
+# et la tâche apparaît en échec dans l'onglet Actions du dépôt.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/maj-transports.yml']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: maj-transports
+  cancel-in-progress: false
+
+jobs:
+  mettre-a-jour:
+    runs-on: ubuntu-latest
+    outputs:
+      change: ${{ steps.commit.outputs.change }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Télécharger les données
+        run: python3 scripts/telecharger_transports.py /tmp/tc
+      - name: Refaire les transports et les horaires
+        run: |
+          python3 scripts/gen_transports.py --controle \
+            --lio /tmp/tc/lio --citibus /tmp/tc/citibus --rtca /tmp/tc/rtca --sncf /tmp/tc/sncf \
+            --gares /tmp/tc/gares.json --covoiturage /tmp/tc/covoiturage.geojson --vacances /tmp/tc/vacances.json
+      - name: Enregistrer s'il y a du changement
+        id: commit
+        run: |
+          git add data/transports data/horaires
+          if git diff --cached --quiet; then
+            echo "Rien de nouveau."
+            echo "change=non" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "accomp-maj"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Transports : mise à jour automatique des horaires ($(date +%Y-%m-%d))"
+            git push
+            echo "change=oui" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Un envoi fait par cette tâche ne relance pas la publication : on l'appelle ici.
+  publier:
+    needs: mettre-a-jour
+    if: needs.mettre-a-jour.outputs.change == 'oui'
+    uses: ./.github/workflows/pages.yml

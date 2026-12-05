@@ -353,7 +353,7 @@ export function creerCarte(conteneur, options) {
     for (const g of Object.values(coucheTC)) g.clearLayers();
     const opts = { pane: 'transports', bubblingMouseEvents: false };
     for (const [id, a] of Object.entries(donnees.arrets)) {
-      if (!a.commune) continue; // arrêts hors de l'Aude : seulement avec leur ligne
+      if (!a.commune || a.r === 'train') continue; // hors de l'Aude : seulement avec leur ligne ; gares : pictogramme à part
       const urbain = a.r !== 'lio';
       const m = L.circleMarker([a.lat, a.lng], {
         ...opts, radius: urbain ? 4 : 5.5, color: urbain ? '#1E2420' : '#FFFFFF', weight: urbain ? 1.5 : 2,
@@ -393,7 +393,14 @@ export function creerCarte(conteneur, options) {
     }
     coucheLigne.addTo(carte);
     const b = L.latLngBounds(ligne.traces.flat());
-    const m = marges();
+    const m = { ...marges() };
+    // Téléphone : le panneau Transports remonte du bas et couvre la carte ; on cadre la ligne au-dessus.
+    const panneau = conteneur.parentElement?.querySelector('.panneau-transports:not([hidden])');
+    if (panneau) {
+      const rc = conteneur.getBoundingClientRect(); const rp = panneau.getBoundingClientRect();
+      const recouvre = Math.min(rc.right, rp.right) - Math.max(rc.left, rp.left);
+      if (recouvre > rc.width / 2 && rp.top < rc.bottom) m.bas = Math.max(m.bas, rc.bottom - rp.top + 16);
+    }
     if (b.isValid()) carte.fitBounds(b, { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 14, animate: true, duration: 0.3 });
   }
   function centrerSur(lat, lng, zoom = 15) { carte.setView([lat, lng], Math.max(carte.getZoom(), zoom), { animate: true }); }

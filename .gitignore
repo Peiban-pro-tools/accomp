@@ -5,3 +5,4 @@ dist/
 
 # Fichiers avec données personnelles (courriels nominatifs) : jamais dans le dépôt public
 prive/
+scripts/__pycache__/
