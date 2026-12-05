@@ -6,7 +6,7 @@ import { modifierStructure, retirerStructure, retablirStructure, geocoder } from
 import { COUVERTURE } from '../lib/couverture.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
-import { ligneThemes, ETIQUETTES, lienTheme } from '../lib/themes.js';
+import { ETIQUETTES, lienTheme, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -35,25 +35,27 @@ export function vueCarte(ref, params = {}) {
         <span class="mention">Limites des bassins provisoires (par intercommunalité) · chiffres : enquête BMO 2026, France Travail</span>
       </header>
       <div class="filtres">
-        <button type="button" class="bouton-filtres" data-action="filtres" aria-expanded="false">${icon('filtres', 18)}<span>Filtres</span><span class="resume-filtres" id="resume-filtres"></span></button>
         <form class="recherche recherche-carte" role="search" data-action="recherche">
           ${icon('loupe', 18)}
           <label for="qm" class="visuellement-cache">Rechercher</label>
           <input id="qm" name="q" type="search" placeholder="Structure, métier, sigle…" autocomplete="off">
         </form>
-        ${ligneThemes('structures', etat.bassin)}
-        <div class="filtre-ligne" role="group" aria-label="Zoom">
-          <span class="filtre-libelle">Zoom</span>
-          <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
-          ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
-        </div>
-        <div class="filtre-ligne" role="group" aria-label="Types de besoins affichés">
-          <span class="filtre-libelle">Besoins</span>
-          ${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="pilule pilule-type" data-type="${k}" aria-pressed="true"><span class="rond" style="background:${t.color}"></span>${esc(t.label)}</button>`).join('')}
-        </div>
-        <div class="filtre-ligne" role="group" aria-label="Filtrer par étiquette">
-          <span class="filtre-libelle">Filtrer</span>
-          ${Object.entries(ETIQUETTES).map(([k, l]) => `<button type="button" class="pilule pilule-etiquette" data-etiquette="${k}" aria-pressed="false">${esc(l)}<small>${nombre(parEtiquette(k))}</small></button>`).join('')}
+        ${barreCarte('structures', etat.bassin, bassins)}
+        <div class="panneau-filtres">
+          <div class="filtre-ligne ligne-zoom" role="group" aria-label="Zoom">
+            <span class="filtre-libelle">Zoom</span>
+            <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
+            ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
+          </div>
+          <div class="filtre-ligne" role="group" aria-label="Types de besoins affichés">
+            <span class="filtre-libelle">Besoins</span>
+            ${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="pilule pilule-type" data-type="${k}" aria-pressed="true"><span class="rond" style="background:${t.color}"></span>${esc(t.label)}</button>`).join('')}
+          </div>
+          <div class="filtre-ligne" role="group" aria-label="Filtrer par étiquette">
+            <span class="filtre-libelle">Filtrer</span>
+            ${Object.entries(ETIQUETTES).map(([k, l]) => `<button type="button" class="pilule pilule-etiquette" data-etiquette="${k}" aria-pressed="false">${esc(l)}<small>${nombre(parEtiquette(k))}</small></button>`).join('')}
+          </div>
+          ${BOUTON_VOIR_CARTE}
         </div>
       </div>
       <div class="zone-carte">
@@ -240,6 +242,7 @@ export function vueCarte(ref, params = {}) {
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
+      brancherBarre(racine);
       const page = racine.querySelector('.page-carte');
       // Échap ne fait pas perdre une saisie en cours.
       const plein = installerPleinEcran(racine, page, filtres, () => etat.mode !== 'edition' && etat.mode !== 'retrait');
@@ -287,6 +290,7 @@ export function vueCarte(ref, params = {}) {
       }
 
       function maj() {
+        synchroniserZoom(racine, etat.bassin);
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-pressed', String(!etat.masques.has(b.dataset.type))));
         racine.querySelectorAll('[data-etiquette]').forEach((b) => b.setAttribute('aria-pressed', String(etat.etiquettes.has(b.dataset.etiquette))));
@@ -408,8 +412,7 @@ export function vueCarte(ref, params = {}) {
         if (action === 'toute-aude') choisirBassin(null);
         if (action === 'plein-ecran') plein.basculer();
         if (action === 'filtres') {
-          const ouvert = filtres.classList.toggle('ouverts');
-          a.setAttribute('aria-expanded', String(ouvert));
+          basculerFiltres(racine, filtres);
         }
       };
       const surEnvoi = (e) => {

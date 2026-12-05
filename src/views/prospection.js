@@ -8,7 +8,7 @@ import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprises
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone } from '../lib/trajet.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
-import { ligneThemes, lienTheme, estSiae } from '../lib/themes.js';
+import { lienTheme, estSiae, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -69,31 +69,33 @@ export function vueProspection(ref, params = {}) {
         <span class="mention">Entreprises : base Sirene (INSEE) · limites des bassins provisoires</span>
       </header>
       <div class="filtres">
-        <button type="button" class="bouton-filtres" data-action="filtres" aria-expanded="false">${icon('filtres', 18)}<span>Filtres</span><span class="resume-filtres" id="resume-filtres"></span></button>
-        ${ligneThemes('emploi', etat.bassin)}
-        <div class="filtre-ligne" role="group" aria-label="Zone">
-          <span class="filtre-libelle">Zone</span>
-          <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
-          ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
+        ${barreCarte('emploi', etat.bassin, bassins)}
+        <div class="panneau-filtres">
+          <div class="filtre-ligne ligne-zoom" role="group" aria-label="Zone">
+            <span class="filtre-libelle">Zone</span>
+            <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
+            ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
+          </div>
+          <form class="filtre-ligne filtres-prospection" data-action="chercher" role="search" aria-label="Rechercher des entreprises">
+            <span class="filtre-libelle">Chercher</span>
+            <label class="choix"><span class="visuellement-cache">Commune</span><select name="commune" id="p-commune"></select></label>
+            <label class="choix"><span class="visuellement-cache">Métier qui recrute (BMO)</span><select name="metier" id="p-metier"><option value="">Tous les métiers (BMO)</option></select></label>
+            <label class="choix"><span class="visuellement-cache">Secteur</span><select name="section" id="p-section"><option value="">Tous les secteurs</option></select></label>
+            <label class="choix"><span class="visuellement-cache">Activité</span><select name="division" id="p-division" disabled><option value="">Toutes les activités</option></select></label>
+            <label class="choix"><span class="visuellement-cache">Taille</span>
+              <select name="taille" id="p-taille">
+                <option value="">Toutes tailles (1 salarié et plus)</option>
+                <option value="10">10 salariés et plus</option>
+                <option value="50">50 salariés et plus</option>
+              </select>
+            </label>
+            <label class="choix choix-texte"><span class="visuellement-cache">Nom de l'entreprise</span><input name="texte" id="p-texte" type="search" placeholder="Nom (3 lettres au moins)" autocomplete="off"></label>
+            <label class="case-filtre"><input type="checkbox" name="inconnus" id="p-inconnus">Avec les employeurs à effectif non connu</label>
+            <button type="button" class="pilule pilule-structures" data-action="siae" aria-pressed="false" title="Chantiers d'insertion (ACI), entreprises d'insertion (EI), intérim d'insertion (ETTI), associations intermédiaires (AI), GEIQ">${icon('emploi', 16)}Structures d'insertion (${nombre(nbSiae)})</button>
+            <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false">${icon('passerelles', 16)}Afficher aussi les structures</button>
+          </form>
+          ${BOUTON_VOIR_CARTE}
         </div>
-        <form class="filtre-ligne filtres-prospection" data-action="chercher" role="search" aria-label="Rechercher des entreprises">
-          <span class="filtre-libelle">Chercher</span>
-          <label class="choix"><span class="visuellement-cache">Commune</span><select name="commune" id="p-commune"></select></label>
-          <label class="choix"><span class="visuellement-cache">Métier qui recrute (BMO)</span><select name="metier" id="p-metier"><option value="">Tous les métiers (BMO)</option></select></label>
-          <label class="choix"><span class="visuellement-cache">Secteur</span><select name="section" id="p-section"><option value="">Tous les secteurs</option></select></label>
-          <label class="choix"><span class="visuellement-cache">Activité</span><select name="division" id="p-division" disabled><option value="">Toutes les activités</option></select></label>
-          <label class="choix"><span class="visuellement-cache">Taille</span>
-            <select name="taille" id="p-taille">
-              <option value="">Toutes tailles (1 salarié et plus)</option>
-              <option value="10">10 salariés et plus</option>
-              <option value="50">50 salariés et plus</option>
-            </select>
-          </label>
-          <label class="choix choix-texte"><span class="visuellement-cache">Nom de l'entreprise</span><input name="texte" id="p-texte" type="search" placeholder="Nom (3 lettres au moins)" autocomplete="off"></label>
-          <label class="case-filtre"><input type="checkbox" name="inconnus" id="p-inconnus">Avec les employeurs à effectif non connu</label>
-          <button type="button" class="pilule pilule-structures" data-action="siae" aria-pressed="false" title="Chantiers d'insertion (ACI), entreprises d'insertion (EI), intérim d'insertion (ETTI), associations intermédiaires (AI), GEIQ">${icon('emploi', 16)}Structures d'insertion (${nombre(nbSiae)})</button>
-          <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false">${icon('passerelles', 16)}Afficher aussi les structures</button>
-        </form>
       </div>
       <div class="zone-carte">
         <div class="cadre-carte" id="cadre-carte">
@@ -281,6 +283,9 @@ export function vueProspection(ref, params = {}) {
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
+      brancherBarre(racine);
+      // Rien n'est affiché tant qu'on n'a rien choisi : on ouvre les critères au départ.
+      if (!criteres()) basculerFiltres(racine, filtres, true);
       const page = racine.querySelector('.page-prospection');
       const form = racine.querySelector('form[data-action="chercher"]');
       // Échap ne quitte pas le plein écran pendant la saisie des coordonnées.
@@ -387,6 +392,7 @@ export function vueProspection(ref, params = {}) {
       }
 
       function maj() {
+        synchroniserZoom(racine, etat.bassin);
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelector('[data-action="structures"]').setAttribute('aria-pressed', String(etat.structures));
         racine.querySelector('[data-action="siae"]').setAttribute('aria-pressed', String(etat.siae));
@@ -464,8 +470,7 @@ export function vueProspection(ref, params = {}) {
           return;
         }
         if (action === 'filtres') {
-          const ouvert = filtres.classList.toggle('ouverts');
-          a.setAttribute('aria-expanded', String(ouvert));
+          basculerFiltres(racine, filtres);
         }
       };
       const surChangement = (e) => {

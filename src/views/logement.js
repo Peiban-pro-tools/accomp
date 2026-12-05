@@ -5,7 +5,7 @@ import { esc, nombre, index } from '../lib/outils.js';
 import { creerCarte, sansAccueil } from '../lib/carte.js';
 import { chargerLogement } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
-import { ligneThemes, lienTheme } from '../lib/themes.js';
+import { lienTheme, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -52,27 +52,29 @@ export function vueLogement(ref, params = {}) {
         <span class="mention">Loyers : estimations ANIL 2025 · logement social : RPLS (SDES) et demande-logement-social.gouv.fr, 2025</span>
       </header>
       <div class="filtres">
-        <button type="button" class="bouton-filtres" data-action="filtres" aria-expanded="false">${icon('filtres', 18)}<span>Filtres</span><span class="resume-filtres" id="resume-filtres"></span></button>
-        ${ligneThemes('logement', etat.bassin)}
-        <div class="filtre-ligne" role="group" aria-label="Zoom">
-          <span class="filtre-libelle">Zoom</span>
-          <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
-          ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
-        </div>
-        <div class="filtre-ligne" role="group" aria-label="Indicateur affiché">
-          <span class="filtre-libelle">Couleurs</span>
-          <button type="button" class="pilule pilule-zoom" data-indicateur="loyer_petits">Loyer privé T1-T2</button>
-          <button type="button" class="pilule pilule-zoom" data-indicateur="loyer_grands">Loyer privé T3 et plus</button>
-          <button type="button" class="pilule pilule-zoom" data-indicateur="tension">Tension sociale</button>
-          <button type="button" class="pilule pilule-zoom" data-indicateur="parc">Parc social</button>
-        </div>
-        <div class="filtre-ligne" role="group" aria-label="Typologie et structures">
-          <span class="filtre-libelle">Afficher</span>
-          <span class="groupe-typo" id="groupe-typo">
-            <button type="button" class="pilule pilule-zoom" data-typo="petits">Demandes T1-T2</button>
-            <button type="button" class="pilule pilule-zoom" data-typo="grands">Demandes T3 et plus</button>
-          </span>
-          <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false"><span class="rond" style="background:${TYPES.logement.color}"></span>Structures Logement<small id="nb-structures"></small></button>
+        ${barreCarte('logement', etat.bassin, bassins)}
+        <div class="panneau-filtres">
+          <div class="filtre-ligne ligne-zoom" role="group" aria-label="Zoom">
+            <span class="filtre-libelle">Zoom</span>
+            <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
+            ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
+          </div>
+          <div class="filtre-ligne" role="group" aria-label="Indicateur affiché">
+            <span class="filtre-libelle">Couleurs</span>
+            <button type="button" class="pilule pilule-zoom" data-indicateur="loyer_petits">Loyer privé T1-T2</button>
+            <button type="button" class="pilule pilule-zoom" data-indicateur="loyer_grands">Loyer privé T3 et plus</button>
+            <button type="button" class="pilule pilule-zoom" data-indicateur="tension">Tension sociale</button>
+            <button type="button" class="pilule pilule-zoom" data-indicateur="parc">Parc social</button>
+          </div>
+          <div class="filtre-ligne" role="group" aria-label="Typologie et structures">
+            <span class="filtre-libelle">Afficher</span>
+            <span class="groupe-typo" id="groupe-typo">
+              <button type="button" class="pilule pilule-zoom" data-typo="petits">Demandes T1-T2</button>
+              <button type="button" class="pilule pilule-zoom" data-typo="grands">Demandes T3 et plus</button>
+            </span>
+            <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false"><span class="rond" style="background:${TYPES.logement.color}"></span>Structures Logement<small id="nb-structures"></small></button>
+          </div>
+          ${BOUTON_VOIR_CARTE}
         </div>
       </div>
       <div class="zone-carte">
@@ -363,6 +365,7 @@ export function vueLogement(ref, params = {}) {
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
+      brancherBarre(racine);
       const page = racine.querySelector('.page-logement');
       const plein = installerPleinEcran(racine, page, filtres, () => true);
       let detruit = false;
@@ -403,6 +406,7 @@ export function vueLogement(ref, params = {}) {
       }
 
       function maj() {
+        synchroniserZoom(racine, etat.bassin);
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelectorAll('[data-indicateur]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.indicateur === etat.indicateur)));
         racine.querySelectorAll('[data-typo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.typo === etat.typo)));
@@ -445,8 +449,7 @@ export function vueLogement(ref, params = {}) {
         if (action === 'toute-aude') choisirBassin(null);
         if (action === 'plein-ecran') plein.basculer();
         if (action === 'filtres') {
-          const ouvert = filtres.classList.toggle('ouverts');
-          a.setAttribute('aria-expanded', String(ouvert));
+          basculerFiltres(racine, filtres);
         }
       };
       racine.addEventListener('click', surClic);

@@ -287,17 +287,11 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 @media (max-width: 760px) { .mer-libelle { display: none; } }
 
 /* ---------- Plein écran ---------- */
-.bouton-filtres { display: none; }
 .page-carte.plein-ecran { position: fixed; inset: 0; z-index: 60; margin: 0; padding: 0; max-width: none; background: #F3F2EC; gap: 0; }
 .page-carte.plein-ecran .entete-carte { display: none; }
 .page-carte.plein-ecran .zone-carte { position: absolute; inset: 0; display: block; }
 .page-carte.plein-ecran .cadre-carte { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; }
 .page-carte.plein-ecran .filtres { position: absolute; left: 16px; top: 16px; z-index: 1100; max-width: calc(100% - 520px); min-width: 280px; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 14px; padding: 6px; gap: 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, .10); }
-.page-carte.plein-ecran .filtres .filtre-ligne { display: none; padding: 0 8px 6px; flex-wrap: wrap; }
-.page-carte.plein-ecran .filtres.ouverts .filtre-ligne { display: flex; }
-.page-carte.plein-ecran .bouton-filtres { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); cursor: pointer; border-radius: 10px; text-align: left; }
-.page-carte.plein-ecran .bouton-filtres:hover { background: rgba(0, 0, 0, .04); }
-.page-carte.plein-ecran .resume-filtres { font-weight: 400; color: var(--texte-2); font-size: 13px; }
 .page-carte.plein-ecran .fiche { position: absolute; top: 16px; right: 76px; bottom: 16px; width: min(440px, 42vw); max-width: none; height: auto; z-index: 1100; overflow-y: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .16); }
 .page-carte.plein-ecran .fiche.zone { display: none; }
 .page-carte.plein-ecran .encart-zone { bottom: 30px; }
@@ -314,11 +308,6 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .fiche small.code { color: var(--texte-2); font-size: 12px; }
 .encadre-alerte:is(p) { margin: 0; }
 @media (max-width: 760px) {
-  .page-prospection .filtres, .page-logement .filtres { background: #FFFFFF; border-radius: 14px; padding: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, .10); max-height: 70%; overflow-y: auto; }
-  .page-prospection .bouton-filtres, .page-logement .bouton-filtres { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); text-align: left; }
-  .page-prospection .resume-filtres, .page-logement .resume-filtres { font-weight: 400; color: var(--texte-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .page-prospection .filtres .filtre-ligne, .page-logement .filtres .filtre-ligne { display: none; }
-  .page-prospection .filtres.ouverts .filtre-ligne, .page-logement .filtres.ouverts .filtre-ligne { display: flex; flex-wrap: wrap; overflow: visible; padding: 0 6px 6px; }
   .page-prospection .filtres-prospection .choix, .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { width: 100%; max-width: none; }
   .page-prospection .filtres-prospection .choix select, .page-prospection .filtres-prospection .choix input { height: 44px; }
 }
@@ -344,11 +333,7 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; }
 .etiquette { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-doux); color: var(--accent); }
 .cases-etiquettes { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .cases-etiquettes legend { padding: 0; margin-bottom: 4px; }
-/* La rangée « Thème » reste visible quand les filtres sont repliés (plein écran, téléphone). */
-.page-carte.plein-ecran .filtres .ligne-themes { display: flex; padding: 0 8px 6px; }
 @media (max-width: 760px) {
-  .page-carte .ligne-themes, .page-prospection .filtres .ligne-themes, .page-logement .filtres .ligne-themes { display: flex; flex-wrap: nowrap; overflow-x: auto; padding: 0; }
-  .page-prospection .filtres .ligne-themes, .page-logement .filtres .ligne-themes { padding: 0 6px 6px; }
 }
 
 /* Accueil : raccourcis vers les thèmes de la carte */
@@ -511,3 +496,37 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .tableau-horaires tbody th { position: sticky; left: 0; z-index: 1; max-width: 140px; overflow: hidden; text-overflow: ellipsis; background: #FFFFFF; text-align: left; font-weight: 500; box-shadow: 1px 0 0 var(--bordure); }
 .tableau-horaires thead th { font-size: 11px; color: var(--texte-2); font-weight: 600; }
 .tableau-horaires tr:last-child th, .tableau-horaires tr:last-child td { border-bottom: 0; }
+
+/* ---------- Barre de la carte et filtres repliables (trois thèmes) ---------- */
+/* Ordinateur : la carte prend la hauteur gagnée sur les filtres (fenêtre moins l'en-tête et la barre). */
+@media (min-width: 761px) {
+  .page-carte .cadre-carte { height: max(560px, calc(100vh - 176px)); }
+}
+/* Ordinateur : une ligne (Thème, Zoom, Filtres) ; Besoins, Filtrer, etc. dépliés dessous à la demande. */
+.barre-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.choix-zoom select { height: 36px; max-width: 240px; padding: 0 12px; border: 1.5px solid var(--bordure-champ); border-radius: 999px; font: inherit; font-size: 14px; font-weight: 500; background: #FFFFFF; color: var(--texte); cursor: pointer; }
+.choix-zoom select:focus-visible, .bouton-filtres:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
+.bouton-filtres { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-width: 0; max-width: 100%; padding: 0 14px; border: 1.5px solid var(--bordure-champ); border-radius: 999px; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte); cursor: pointer; }
+.bouton-filtres:hover { border-color: var(--accent); }
+.bouton-filtres[aria-expanded="true"] { background: var(--accent-doux); border-color: var(--accent); color: var(--accent); }
+.resume-filtres { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 13px; color: var(--texte-2); }
+.panneau-filtres { display: none; flex-direction: column; gap: 10px; }
+.filtres.ouverts .panneau-filtres { display: flex; }
+.panneau-filtres .ligne-zoom, .panneau-filtres .voir-carte { display: none; }
+.page-carte.plein-ecran .barre-carte { padding: 2px 6px; }
+.page-carte.plein-ecran .panneau-filtres { padding: 4px 8px 6px; }
+@media (max-width: 760px) {
+  /* Téléphone : recherche, puis une ligne Thème + Filtres ; les réglages remontent du bas. */
+  .barre-carte { flex-wrap: nowrap; gap: 8px; }
+  .barre-carte .ligne-themes { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  .choix-zoom, .bouton-filtres .resume-filtres { display: none; }
+  .barre-carte .pilule-theme { padding: 0 11px; gap: 0; }
+  .barre-carte .pilule-theme svg { display: none; }
+  .bouton-filtres { flex: none; padding: 0 12px; font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+  .filtres.ouverts .panneau-filtres { position: fixed; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1200; max-height: 72vh; overflow-y: auto; gap: 16px; padding: 20px 16px 16px; background: #FFFFFF; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, .16); }
+  .page-carte .panneau-filtres .filtre-ligne { flex-wrap: wrap; overflow: visible; }
+  .page-carte .panneau-filtres .filtre-libelle { display: block; width: auto; flex-basis: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .page-carte .panneau-filtres .pilule { box-shadow: none; }
+  .panneau-filtres .ligne-zoom { display: flex; }
+  .panneau-filtres .voir-carte { display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; font-size: 15px; flex: none; }
+}
