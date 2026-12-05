@@ -403,6 +403,35 @@ export function creerCarte(conteneur, options) {
     }
     if (b.isValid()) carte.fitBounds(b, { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 14, animate: true, duration: 0.3 });
   }
+  // ---------------------------------------------------------------- Vérifier un trajet
+  // Itinéraire : lignes à leur couleur, marche et deux-roues en pointillés, domicile et travail en repères.
+  carte.createPane('itineraire').style.zIndex = 607;
+  let coucheItin = null;
+  function effacerItineraire() { if (coucheItin) { coucheItin.remove(); coucheItin = null; } }
+  function afficherItineraire({ traits, points }) {
+    effacerItineraire();
+    coucheItin = L.layerGroup();
+    const opts = { pane: 'itineraire', interactive: false };
+    for (const t of traits) {
+      if (!t.pointille) L.polyline(t.coords, { ...opts, color: '#FFFFFF', weight: 9, opacity: 0.9 }).addTo(coucheItin);
+      L.polyline(t.coords, { ...opts, color: t.couleur, weight: t.pointille ? 4 : 5, opacity: 1, dashArray: t.pointille ? '2 8' : null, lineCap: 'round' }).addTo(coucheItin);
+    }
+    for (const p of points) {
+      L.circleMarker([p.lat, p.lng], { pane: 'itineraire', radius: p.grand ? 8 : 5, color: p.grand ? '#FFFFFF' : '#1E2420', weight: p.grand ? 3 : 2, fillColor: p.grand ? '#1E2420' : '#FFFFFF', fillOpacity: 1, bubblingMouseEvents: false })
+        .bindTooltip(p.libelle, { direction: 'top', className: 'bulle-bassin', permanent: Boolean(p.grand) }).addTo(coucheItin);
+    }
+    coucheItin.addTo(carte);
+    const b = L.latLngBounds([...traits.flatMap((t) => t.coords), ...points.map((p) => [p.lat, p.lng])]);
+    const m = { ...marges() };
+    const panneau = conteneur.parentElement?.querySelector('.panneau-verifier:not([hidden])');
+    if (panneau) {
+      const rc = conteneur.getBoundingClientRect(); const rp = panneau.getBoundingClientRect();
+      const recouvre = Math.min(rc.right, rp.right) - Math.max(rc.left, rp.left);
+      if (recouvre > rc.width / 2 && rp.top < rc.bottom) m.bas = Math.max(m.bas, rc.bottom - rp.top + 16);
+    }
+    if (b.isValid()) carte.fitBounds(b, { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 15, animate: true, duration: 0.3 });
+  }
+
   function centrerSur(lat, lng, zoom = 15) { carte.setView([lat, lng], Math.max(carte.getZoom(), zoom), { animate: true }); }
   function effacerTransports() { tcVisibles = null; majVisibiliteTC(); effacerLigne(); }
 
@@ -421,6 +450,7 @@ export function creerCarte(conteneur, options) {
     zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee, colorierCommunes, choisirCommune,
     afficherZone, effacerZone, cadrerZone, pointDepuisEvenement, cadrerCommune,
     afficherTransports, typesTransports, afficherLigne, effacerLigne, centrerSur, effacerTransports,
+    afficherItineraire, effacerItineraire,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

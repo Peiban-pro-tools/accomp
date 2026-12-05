@@ -530,3 +530,48 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
   .panneau-filtres .ligne-zoom { display: flex; }
   .panneau-filtres .voir-carte { display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; font-size: 15px; flex: none; }
 }
+
+/* ---------- Vérifier un trajet ---------- */
+.zone-carte.verifier-ouvert > .fiche:not(.panneau-verifier) { display: none; }
+.panneau-verifier[hidden] { display: none !important; }
+.cases-moyens li { display: flex; flex-direction: column; gap: 2px; }
+.cases-moyens svg { color: var(--texte-2); flex: none; }
+.cases-moyens .sous-option { margin-left: 30px; min-height: 28px; font-size: 13px; }
+.champ-heure { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; }
+.champ-heure input, .reglages-verif select { height: 40px; border: 1px solid var(--bordure-champ); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--texte); background: #FFFFFF; }
+.reglages-verif { border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 12px; }
+.reglages-verif summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--accent); min-height: 24px; }
+.reglages-verif label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--texte-2); }
+.bouton-verifier-trajet { width: 100%; height: 46px; }
+.resultat-verif { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 8px; }
+.resultat-verif:empty { display: none; }
+.rappel-verif { margin: 0; font-size: 14px; font-weight: 600; }
+.solution { border: 1px solid var(--bordure); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.solution-haut { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.solution-moyen { font-size: 13px; color: var(--texte-2); }
+.verdict { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #FFFFFF; }
+.verdict-faisable { background: var(--accent); }
+.verdict-avec-contraintes { background: #A85A14; }
+.verdict-impossible { background: #933428; }
+.solution-heures { margin: 0; font-size: 15px; }
+.solution .petite-note { margin: 0; }
+.etapes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.etape { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; }
+.etape > svg { flex: none; margin-top: 2px; color: var(--texte-2); }
+.etape small { display: block; font-size: 12px; color: var(--texte-2); }
+.etape-attente { color: var(--texte-2); font-size: 13px; }
+.contraintes, .raisons, .notes-solution { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.4; }
+.contraintes li::marker, .raisons li::marker { color: #A85A14; }
+.contraintes { color: #7A410E; }
+.notes-solution { color: var(--texte-2); }
+.directs { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.directs li { display: flex; align-items: flex-start; gap: 8px; }
+.directs svg { flex: none; margin-top: 2px; color: var(--texte-2); }
+.fiche-actions .bouton svg { margin-right: 6px; vertical-align: -3px; }
+@media (max-width: 760px) {
+  .page-carte .zone-carte.verifier-ouvert .outils-carte { display: none; }
+  .page-carte .panneau-verifier { max-height: 70%; }
+  .page-carte .panneau-verifier.avec-itineraire { max-height: 40%; }
+  .page-carte .outils-carte .bouton-outil { padding: 0 10px; gap: 6px; }
+}
+.bouton-verif-entreprise { align-self: flex-start; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; }

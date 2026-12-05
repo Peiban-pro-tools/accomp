@@ -24,6 +24,11 @@ const P = {
   filtres: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   replier: '<path d="M15 6l-6 6 6 6"/>',
   deplier: '<path d="M9 6l6 6-6 6"/>',
+  velo: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-8h5l3 8M10 8l3 8M9 5h3"/>',
+  pied: '<circle cx="13" cy="4.5" r="1.8"/><path d="M10 21l2-6-2-3 1-4 3 2 3 1M11 8l-3 3v3M12 15l3 6"/>',
+  trottinette: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 18h7M17 16l-3-12h3"/>',
+  scooter: '<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.5 17h7l-1-6h-4l-2 6M14 11l2-6h2M4 13h5"/>',
+  itineraire: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
   sortie: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
   // Types de besoins
   emploi: '<path d="M4 8h16v11H4zM9 8V6h6v2"/>',

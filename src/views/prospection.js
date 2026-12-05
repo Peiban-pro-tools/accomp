@@ -3,7 +3,7 @@
 // Rien n'est affiché tant qu'on n'a pas choisi un secteur, une commune ou un nom.
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
-import { creerCarte, COULEUR_ENTREPRISE } from '../lib/carte.js';
+import { creerCarte, COULEUR_ENTREPRISE, centreCommune } from '../lib/carte.js';
 import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone } from '../lib/trajet.js';
@@ -167,7 +167,7 @@ export function vueProspection(ref, params = {}) {
       ${e.raison_sociale ? `<div class="rubrique"><strong>Raison sociale</strong><span>${esc(e.raison_sociale)}</span></div>` : ''}
       <div class="rubrique"><strong>Activité</strong><span>${e.naf ? `${esc(libelleNaf(e.naf) || e.naf)} <small class="code">${esc(e.naf)}</small>` : '[à venir]'}</span></div>
       <div class="rubrique"><strong>Effectif</strong><span>${esc(effectif(e))}</span></div>
-      <div class="rubrique rubrique-contacts"><strong>Adresse</strong><span>${esc(e.adresse || '[à venir]')}</span>${e.lat == null ? '<span class="horaires">Position inconnue : placée au centre de la commune.</span>' : ''}</div>
+      <div class="rubrique rubrique-contacts"><strong>Adresse</strong><span>${esc(e.adresse || '[à venir]')}</span>${e.lat == null ? '<span class="horaires">Position inconnue : placée au centre de la commune.</span>' : ''}<button type="button" class="bouton bouton-secondaire bouton-petit bouton-verif-entreprise" data-action="verifier-trajet">${icon('itineraire', 16)}Vérifier un trajet vers cette entreprise</button></div>
       <div class="rubrique"><strong>Établissement</strong><span>${e.siege ? 'Siège de l\'entreprise' : 'Établissement secondaire'}${e.ess ? ' · Économie sociale et solidaire' : ''}${e.date_creation ? ` · créé le ${esc(dateFr(e.date_creation))}` : ''}</span></div>
       ${htmlCoordonnees(e)}
       ${htmlMetiersSecteur(e, b)}
@@ -454,6 +454,15 @@ export function vueProspection(ref, params = {}) {
         const action = a.dataset.action;
         if (action === 'fermer') return ouvrir(etat.selection && etat.liste ? { selection: null } : { selection: null, liste: null });
         if (action === 'retour-liste') return ouvrir({ selection: null });
+        if (action === 'verifier-trajet') {
+          // Lieu de travail = position de l'établissement (ou centre de la commune si elle est inconnue).
+          const en = entreprise(etat.selection);
+          if (!en || !trajet) return;
+          const ville = idx.nomCommune.get(en.commune_insee) || '';
+          const point = en.lat != null ? { lat: Number(en.lat), lng: Number(en.lng) } : centreCommune(en.commune_insee);
+          if (point) trajet.verifierVers(point, `${en.nom}${ville ? `, ${ville}` : ''}${en.lat == null ? ' (centre de la commune)' : ''}`);
+          return;
+        }
         if (action === 'plus') { etat.affichees += PAR_PAGE; return maj(); }
         if (action === 'coord-modifier') { Object.assign(etat, { edition: etat.selection, effacer: false, erreurCoord: '', brouillon: null }); maj(); fiche.querySelector('input')?.focus(); return; }
         if (action === 'coord-annuler') { Object.assign(etat, { edition: null, erreurCoord: '', brouillon: null }); return maj(); }
