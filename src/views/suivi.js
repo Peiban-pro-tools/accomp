@@ -6,7 +6,7 @@ import { icon } from '../lib/icons.js';
 import { htmlBilan, exporterBilan, exporterJournal } from './suivi-bilan.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import {
-  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, ABOUTISSEMENTS, ABOUTISSEMENT, lireDelais, enregistrerDelais,
+  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, COULEURS_TYPE, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, ABOUTISSEMENTS, ABOUTISSEMENT, lireDelais, enregistrerDelais,
   isoJour, ajouterJours, proposition, listerSuivis, derniersEchanges, lireSuivi, ajouterSuivi, modifierSuivi, supprimerSuivi,
   listerEchanges, ajouterEchange, supprimerEchange, listerTousEchanges, lireObjectifs, enregistrerObjectifs
 } from '../lib/suivi.js';
@@ -21,8 +21,39 @@ const dateCourte = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).to
 
 function pastille(code) {
   const s = STATUT[code] || STATUT.a_contacter;
-  return `<span class="sv-statut"><span class="sv-point" style="background:${s.couleur}"></span>${esc(s.libelle)}</span>`;
+  return `<span class="sv-statut" style="--c:${s.couleur}"><span class="sv-point"></span>${esc(s.libelle)}</span>`;
 }
+
+// Petites icônes des formulaires (trait, 24 × 24).
+const PICTOS = {
+  appel: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  visite: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>',
+  rendez_vous: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  salon: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5"/>',
+  autre: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  entreprise: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  partenaire: '<path d="M8 12 4 8l4-4 3 3M16 12l4-4-4-4-3 3M7 11l4 4a2 2 0 0 0 3 0l3-3M10 14l-2 2M12 16l-1.5 1.5"/>',
+  logement: '<path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-5h4v5"/>',
+  qui: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  contact: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  suite: '<path d="M4 12h14M13 6l6 6-6 6"/>',
+  resultat: '<path d="m5 12 5 5L20 7"/>',
+  note: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>'
+};
+const picto = (k, taille = 18) => `<svg width="${taille}" height="${taille}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PICTOS[k] || ''}</svg>`;
+// Choix unique en gros boutons (moyen d'échange, type de contact).
+function choixBoutons(nom, legende, liste, choisi) {
+  return `<fieldset class="sv-choix"><legend>${esc(legende)}</legend><div class="sv-choix-liste">${liste.map(([k, lib, couleur]) => `
+    <label class="sv-choix-item"${couleur ? ` style="--c:${couleur}"` : ''}><input type="radio" name="${nom}" value="${k}"${k === choisi ? ' checked' : ''}><span>${picto(k, 22)}${esc(lib)}</span></label>`).join('')}</div></fieldset>`;
+}
+// Choix multiple en étiquettes qui s'allument.
+function etiquettesChoix(nom, liste, choisis = []) {
+  return `<div class="sv-etiquettes">${liste.map(([k, lib]) => `<label class="sv-etiquette-choix"><input type="checkbox" name="${nom}" value="${k}"${choisis.includes(k) ? ' checked' : ''}><span>${esc(lib)}</span></label>`).join('')}</div>`;
+}
+// Bloc titré d'un formulaire, sur fond teinté.
+const bloc = (icone, titre, contenu, classe = '') => `<fieldset class="sv-bloc-form ${classe}"><legend>${picto(icone, 16)}${esc(titre)}</legend>${contenu}</fieldset>`;
+const couleurType = (t) => COULEURS_TYPE[t] || '#5F665F';
 const options = (liste, choisi, vide = '') => `${vide ? `<option value="">${esc(vide)}</option>` : ''}${liste.map(([v, l]) => `<option value="${esc(v)}"${v === choisi ? ' selected' : ''}>${esc(l)}</option>`).join('')}`;
 
 export function vueSuivi(ref, params = {}) {
@@ -89,7 +120,7 @@ export function vueSuivi(ref, params = {}) {
     if (!etat.suivis) return '<h2 id="titre-afaire">À faire</h2><p class="vide">Chargement…</p>';
     const g = groupesAFaire();
     const n = g.reduce((a, x) => a + x.l.length, 0);
-    const item = (s) => `<li><button type="button" class="sv-item" data-ouvrir="${esc(s.id)}">
+    const item = (s) => `<li><button type="button" class="sv-item" data-ouvrir="${esc(s.id)}" style="--t:${couleurType(s.type_contact)}">
         <span class="sv-item-date">${esc(dateCourte(s.prochaine_relance))}</span>
         <span class="sv-item-texte"><strong>${esc(s.nom)}</strong><small>${esc(s.action_prevue || STATUT[s.statut]?.libelle || '')}</small></span></button></li>`;
     return `
@@ -111,8 +142,8 @@ export function vueSuivi(ref, params = {}) {
       const ville = idx.nomCommune.get(s.commune_insee) || '';
       const ouvert = etat.panneau?.mode === 'fiche' && etat.panneau.id === s.id;
       const retard = s.prochaine_relance && s.prochaine_relance < j && s.statut !== 'sans_suite';
-      return `<li><button type="button" class="sv-ligne${ouvert ? ' sv-ouvert' : ''}" data-ouvrir="${esc(s.id)}"${ouvert ? ' aria-current="true"' : ''}>
-        <span class="sv-col-nom"><strong>${esc(s.nom)}</strong><small>${esc(TYPES_COURTS[s.type_contact] || '')}${ville ? ` · ${esc(ville)}` : ''}</small></span>
+      return `<li><button type="button" class="sv-ligne${ouvert ? ' sv-ouvert' : ''}" data-ouvrir="${esc(s.id)}"${ouvert ? ' aria-current="true"' : ''} style="--t:${couleurType(s.type_contact)}">
+        <span class="sv-col-nom"><strong>${esc(s.nom)}</strong><small><span class="sv-type">${picto(s.type_contact, 13)}${esc(TYPES_COURTS[s.type_contact] || '')}</span>${ville ? ` · ${esc(ville)}` : ''}</small></span>
         <span class="sv-col-statut">${pastille(s.statut)}</span>
         <span class="sv-col-date"><small>Dernier échange</small>${etat.derniers.has(s.id) ? esc(dateCourte(etat.derniers.get(s.id))) : '—'}</span>
         <span class="sv-col-date${retard ? ' sv-en-retard' : ''}"><small>Relance</small>${s.prochaine_relance ? esc(dateCourte(s.prochaine_relance)) : '—'}</span>
@@ -160,7 +191,7 @@ export function vueSuivi(ref, params = {}) {
         s.telephone ? `<a href="tel:${esc(s.telephone.replace(/\s/g, ''))}">${esc(s.telephone)}</a>` : '',
         s.courriel ? `<a href="mailto:${esc(s.courriel)}">${esc(s.courriel)}</a>` : ''
       ].filter(Boolean).join('');
-      return `<li class="sv-partenaire">
+      return `<li class="sv-partenaire" style="--t:${couleurType(s.type_contact)}">
         <button type="button" class="sv-partenaire-nom" data-ouvrir="${esc(s.id)}"><strong>${esc(s.nom)}</strong><small>${esc(TYPES_COURTS[s.type_contact] || '')}${ville ? ` · ${esc(ville)}` : ''}${s.rattachement ? ` · ${esc(RATTACHEMENTS[s.rattachement])}` : ''}</small></button>
         ${(s.engagements || []).length ? `<ul class="sv-puces">${s.engagements.map((k) => `<li>${esc(ENGAGEMENT[k] || k)}</li>`).join('')}</ul>` : '<p class="sv-a-renseigner">Ce qu\'il accepte : à renseigner.</p>'}
         ${s.metiers_concernes ? `<p><b>${s.type_contact === 'logement' ? 'Logements' : 'Métiers'} :</b> ${esc(s.metiers_concernes)}</p>` : ''}
@@ -196,10 +227,10 @@ export function vueSuivi(ref, params = {}) {
     const j = aujourdHui();
     const retard = s.prochaine_relance && s.prochaine_relance < j && s.statut !== 'sans_suite';
     return `
-      ${hautPanneau(`<span class="badge sv-badge">${esc(TYPES_COURTS[s.type_contact] || '')}</span>`)}
+      ${hautPanneau(`<span class="badge sv-badge" style="background:${couleurType(s.type_contact)}">${picto(s.type_contact, 15)}${esc(TYPES_COURTS[s.type_contact] || '')}</span>`)}
       ${etat.message ? `<p class="message-ok">${esc(etat.message)}</p>` : ''}
       ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
-      <div><h2 tabindex="-1">${esc(s.nom)}</h2><span class="sous-titre">${esc([ville, b?.nom_affiche].filter(Boolean).join(' · ') || 'Commune non renseignée')}</span></div>
+      <div><h2 tabindex="-1">${esc(s.nom)}</h2><span class="sous-titre">${esc([ville, b?.nom_affiche].filter((x, i, l) => x && l.indexOf(x) === i).join(' · ') || 'Commune non renseignée')}</span></div>
       <form class="sv-etape${retard ? ' sv-etape-retard' : ''}" data-action="etape" novalidate>
         <div class="sv-etape-haut">${pastille(s.statut)}${retard ? '<span class="sv-en-retard">Relance en retard</span>' : ''}</div>
         <label class="sv-champ">Statut<select name="statut">${options(STATUTS.map((x) => [x.code, x.libelle]), s.statut)}</select></label>
@@ -251,9 +282,7 @@ export function vueSuivi(ref, params = {}) {
       ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
       <div><h2 tabindex="-1">${esc(s.nom)}</h2><span class="sous-titre">Ce qu'il accepte concrètement</span></div>
       <form class="form-fiche sv-form" data-action="enregistrer-engagements" novalidate>
-        <fieldset class="sv-apres"><legend>Accepte de…</legend>
-          ${[...propres, ...autres].map(([k, lib]) => `<label class="case"><input type="checkbox" name="engagements" value="${k}"${choix.includes(k) ? ' checked' : ''}>${esc(lib)}</label>`).join('')}
-        </fieldset>
+        ${bloc('resultat', 'Accepte de…', etiquettesChoix('engagements', [...propres, ...autres], choix), 'sv-bloc-vert')}
         <label class="sv-champ">${logement ? 'Types de logement concernés' : 'Métiers concernés'}<input name="metiers_concernes" maxlength="300" value="${esc(s.metiers_concernes || '')}" placeholder="${logement ? 'Ex. : T1-T2 à Narbonne' : 'Ex. : maçon, agent d\'entretien'}"></label>
         <label class="sv-champ">Conditions<textarea name="conditions" maxlength="500" placeholder="${logement ? 'Ex. : garant demandé, ressources minimales' : 'Ex. : niveau de français A2, permis B, horaires décalés'}">${esc(s.conditions || '')}</textarea></label>
         <p class="petite-note">${esc(RAPPEL)}</p>
@@ -285,27 +314,24 @@ export function vueSuivi(ref, params = {}) {
     return `
       <form class="form-fiche sv-form sv-form-echange" data-action="echange" novalidate>
         <h3>Noter un échange</h3>
-        <div class="sv-deux">
-          <label class="sv-champ">Date<input type="date" name="date_echange" required value="${esc(aujourdHui())}"></label>
-          <label class="sv-champ">Moyen<select name="moyen">${options(Object.entries(MOYENS), 'appel')}</select></label>
-        </div>
-        <label class="sv-champ">Interlocuteur<input name="interlocuteur" maxlength="200" value="${esc([s.interlocuteur_nom, s.interlocuteur_fonction].filter(Boolean).join(', '))}"></label>
-        <label class="sv-champ">Objet<input name="objet" maxlength="300" placeholder="Ex. : présentation d'AGIR, proposition d'immersion"></label>
-        <label class="sv-champ">Résultat<textarea name="resultat" maxlength="1000" placeholder="Ce qui a été dit, convenu, refusé…"></textarea></label>
-        <label class="sv-champ">Suite à donner<input name="suite" maxlength="300"></label>
-        <fieldset class="sv-apres sv-aboutissements">
-          <legend>Cet échange a abouti à… (facultatif)</legend>
-          ${ABOUTISSEMENTS.map(([k, l]) => `<label class="case"><input type="checkbox" name="aboutissements" value="${k}">${esc(l)}</label>`).join('')}
-        </fieldset>
-        <p class="petite-note">${esc(RAPPEL)}</p>
-        <fieldset class="sv-apres">
-          <legend>Après cet échange</legend>
+        ${bloc('appel', "L'échange", `
+          ${choixBoutons('moyen', 'Moyen', Object.entries(MOYENS), 'appel')}
+          <div class="sv-deux">
+            <label class="sv-champ">Date<input type="date" name="date_echange" required value="${esc(aujourdHui())}"></label>
+            <label class="sv-champ">Interlocuteur<input name="interlocuteur" maxlength="200" value="${esc([s.interlocuteur_nom, s.interlocuteur_fonction].filter(Boolean).join(', '))}"></label>
+          </div>
+          <label class="sv-champ">Objet<input name="objet" maxlength="300" placeholder="Ex. : présentation d'AGIR, proposition d'immersion"></label>`, 'sv-bloc-bleu')}
+        ${bloc('resultat', "Ce qui en est sorti", `
+          <label class="sv-champ">Résultat<textarea name="resultat" maxlength="1000" placeholder="Ce qui a été dit, convenu, refusé…"></textarea></label>
+          <div class="sv-champ sv-sans-libelle"><span>A abouti à… (facultatif)</span>${etiquettesChoix('aboutissements', ABOUTISSEMENTS)}</div>
+          <p class="petite-note">${esc(RAPPEL)}</p>`, 'sv-bloc-vert sv-aboutissements')}
+        ${bloc('suite', 'La suite', `
+          <label class="sv-champ">Suite à donner<input name="suite" maxlength="300"></label>
           <label class="sv-champ">Statut<select name="statut" data-proposer>${options(STATUTS.map((x) => [x.code, x.libelle]), s.statut)}</select></label>
           <div class="sv-deux">
             <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(p.relance)}"></label>
             <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(p.action)}"></label>
-          </div>
-        </fieldset>
+          </div>`, 'sv-bloc-ocre')}
         <div class="sv-actions">
           <button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>${etat.occupe ? 'Enregistrement…' : 'Enregistrer l\'échange'}</button>
           <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="annuler-sous">Annuler</button>
@@ -323,27 +349,29 @@ export function vueSuivi(ref, params = {}) {
       ${hautPanneau(`<span class="sur-titre">${s ? 'Modifier le contact' : 'Nouveau contact'}</span>`)}
       ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
       <form class="form-fiche sv-form" data-action="${s ? 'enregistrer-contact' : 'ajouter-contact'}" novalidate>
-        <label class="sv-champ">Type<select name="type_contact">${options(Object.entries(TYPES_CONTACT), v.type_contact || 'entreprise')}</select></label>
-        ${champ('nom', 'Nom *', 'required maxlength="200" placeholder="Entreprise, structure, agence, OPCO…"')}
-        <label class="sv-champ">Commune<select name="commune_insee">${options(communes, v.commune_insee || '', 'Non renseignée')}</select></label>
-        ${champ('secteur', 'Secteur ou métier', 'maxlength="200"')}
-        <label class="sv-champ">Rattachement régional<select name="rattachement">${options(Object.entries(RATTACHEMENTS), v.rattachement || '', 'Non renseigné')}</select></label>
-        ${s ? '' : `<label class="sv-champ">Statut<select name="statut" data-proposer>${options(STATUTS.map((x) => [x.code, x.libelle]), statut)}</select></label>
-        <div class="sv-deux">
-          <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(p.relance)}"></label>
-          <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(p.action)}"></label>
-        </div>`}
-        <fieldset class="sv-apres">
-          <legend>Interlocuteur</legend>
-          ${champ('interlocuteur_nom', 'Nom', 'maxlength="120"')}
-          ${champ('interlocuteur_fonction', 'Fonction', 'maxlength="120" placeholder="Ex. : responsable RH, conseillère"')}
+        ${bloc('qui', 'Qui ?', `
+          ${choixBoutons('type_contact', 'Type', Object.entries(TYPES_COURTS).map(([k, l]) => [k, l, couleurType(k)]), v.type_contact || 'entreprise')}
+          ${champ('nom', 'Nom *', 'required maxlength="200" placeholder="Entreprise, structure, agence, OPCO…"')}
           <div class="sv-deux">
+            <label class="sv-champ">Commune<select name="commune_insee">${options(communes, v.commune_insee || '', 'Non renseignée')}</select></label>
+            <label class="sv-champ">Rattachement régional<select name="rattachement">${options(Object.entries(RATTACHEMENTS), v.rattachement || '', 'Non renseigné')}</select></label>
+          </div>
+          ${champ('secteur', 'Secteur ou métier', 'maxlength="200"')}`, 'sv-bloc-bleu')}
+        ${bloc('contact', "L'interlocuteur", `
+          <div class="sv-deux">
+            ${champ('interlocuteur_nom', 'Nom', 'maxlength="120"')}
+            ${champ('interlocuteur_fonction', 'Fonction', 'maxlength="120" placeholder="Ex. : responsable RH"')}
             ${champ('telephone', 'Téléphone', 'type="tel" maxlength="40"')}
             ${champ('courriel', 'Courriel', 'type="email" maxlength="200"')}
-          </div>
-        </fieldset>
-        <label class="sv-champ">Note<textarea name="note" maxlength="1000">${esc(v.note || '')}</textarea></label>
-        <p class="petite-note">${esc(RAPPEL)}</p>
+          </div>`, 'sv-bloc-violet')}
+        ${s ? '' : bloc('suite', 'La suite', `
+          <label class="sv-champ">Statut<select name="statut" data-proposer>${options(STATUTS.map((x) => [x.code, x.libelle]), statut)}</select></label>
+          <div class="sv-deux">
+            <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(p.relance)}"></label>
+            <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(p.action)}"></label>
+          </div>`, 'sv-bloc-ocre')}
+        ${bloc('note', 'Note', `<label class="sv-champ"><span class="visuellement-cache">Note</span><textarea name="note" maxlength="1000">${esc(v.note || '')}</textarea></label>
+          <p class="petite-note">${esc(RAPPEL)}</p>`, 'sv-bloc-gris')}
         <div class="sv-actions">
           <button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>${etat.occupe ? 'Enregistrement…' : s ? 'Enregistrer' : 'Ajouter au suivi'}</button>
           <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="${s ? 'annuler-sous' : 'fermer'}">Annuler</button>

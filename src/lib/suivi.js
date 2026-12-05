@@ -4,7 +4,7 @@ import { supabase } from './db.js';
 
 export const STATUTS = [
   { code: 'a_trouver', libelle: 'Interlocuteur à trouver', couleur: '#8A6D1F' },
-  { code: 'a_contacter', libelle: 'À contacter', couleur: '#5F665F' },
+  { code: 'a_contacter', libelle: 'À contacter', couleur: '#5F6B78' },
   { code: 'contactee', libelle: 'Contactée', couleur: '#2F6DB5' },
   { code: 'en_discussion', libelle: 'En discussion', couleur: '#6E4FA8' },
   { code: 'partenaire', libelle: 'Partenaire', couleur: '#3F6B4E' },
@@ -18,6 +18,8 @@ export const TYPES_CONTACT = {
   partenaire: 'Partenaire social ou institutionnel',
   logement: 'Logement (agence, propriétaire, bailleur)'
 };
+// Couleur de chaque type de contact : la même que sur la carte (Emploi, Droits et démarches, Logement).
+export const COULEURS_TYPE = { entreprise: '#2F6DB5', partenaire: '#6E4FA8', logement: '#1F7A6C' };
 export const TYPES_COURTS = { entreprise: 'Entreprise', partenaire: 'Partenaire', logement: 'Logement' };
 
 export const RATTACHEMENTS = { montpellier: 'Montpellier', toulouse: 'Toulouse', les_deux: 'Montpellier et Toulouse' };

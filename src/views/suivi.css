@@ -13,10 +13,8 @@
 .sv-groupe h3 { font-size: 14px; font-family: Inter, system-ui, sans-serif; margin: 0 0 8px; }
 .sv-groupe h3 span { color: var(--texte-2); font-weight: 500; }
 .sv-groupe ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.sv-retard h3 { color: #8A2E21; }
 .sv-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; }
 .sv-item:hover { border-color: var(--accent); }
-.sv-retard .sv-item { border-left: 4px solid #C0533F; }
 .sv-item-date { flex: none; width: 58px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
 .sv-item-texte { display: flex; flex-direction: column; min-width: 0; }
 .sv-item-texte strong { font-size: 14px; overflow-wrap: anywhere; }
@@ -35,7 +33,7 @@
 .sv-panneau .rubrique span { font-size: 15px; line-height: 1.5; }
 .sv-panneau .sur-titre { color: var(--accent); font-size: 12px; }
 .sv-note { white-space: pre-line; }
-.sv-badge { background: var(--accent); }
+.sv-badge { background: var(--accent); gap: 6px; }
 
 .sv-filtres { display: flex; flex-wrap: wrap; gap: 8px; }
 .sv-champ { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; min-width: 0; }
@@ -53,8 +51,8 @@
 .sv-col-nom strong { font-size: 15px; overflow-wrap: anywhere; }
 .sv-col-nom small, .sv-col-date small { font-size: 12px; color: var(--texte-2); }
 .sv-col-date { display: flex; flex-direction: column; font-size: 14px; }
-.sv-statut { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
-.sv-point { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.sv-statut { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--c) 15%, #FFFFFF); color: color-mix(in srgb, var(--c) 72%, #000000); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sv-point { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c); }
 .sv-en-retard { color: #8A2E21; font-weight: 600; }
 
 /* Fiche d'un contact */
@@ -74,13 +72,56 @@
 
 .sv-journal { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--bordure); padding-top: 12px; }
 .sv-echanges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.sv-echanges li { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sv-echanges > li { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .sv-echanges p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .sv-echange-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sv-echanges .etiquette { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: #EFEDE6; font-size: 12px; font-weight: 600; }
 .sv-lien-discret { align-self: flex-start; border: 0; background: none; padding: 4px 0; min-height: 32px; font-size: 13px; color: var(--texte-2); text-decoration: underline; }
 .sv-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .sv-actions-bas { border-top: 1px solid var(--bordure); padding-top: 12px; }
+
+/* Couleurs : types de contact, groupes « À faire » */
+.sv-ligne { border-left: 5px solid var(--t, var(--bordure)); }
+.sv-type { display: inline-flex; align-items: center; gap: 4px; color: var(--t, var(--texte-2)); font-weight: 600; }
+.sv-item { border-left: 4px solid var(--t, var(--bordure)); }
+.sv-groupe { border-radius: 14px; padding: 12px 12px 14px; }
+.sv-retard { background: #FBEDEA; } .sv-retard h3 { color: #8A2E21; }
+.sv-jour { background: #FDF1E2; } .sv-jour h3 { color: #8A4B0F; }
+.sv-semaine { background: #EAF2EC; } .sv-semaine h3 { color: #2E5A3C; }
+
+/* Formulaires : blocs titrés sur fond teinté */
+.sv-bloc-form { border: 0; margin: 0; padding: 12px 14px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--b, #F5F4EF); min-width: 0; }
+.sv-bloc-form > legend { float: left; width: 100%; display: flex; align-items: center; gap: 8px; padding: 0; font-family: var(--titre); font-size: 15px; font-weight: 700; color: var(--bt, var(--texte)); }
+.sv-bloc-form > legend + * { clear: both; }
+.sv-bloc-bleu { --b: #EEF3FA; --bt: #1F4E86; }
+.sv-bloc-vert { --b: #EDF4EE; --bt: #2E5A3C; }
+.sv-bloc-ocre { --b: #FBF3E6; --bt: #7A4E12; }
+.sv-bloc-violet { --b: #F3EFF9; --bt: #53397F; }
+.sv-bloc-gris { --b: #F3F2EE; --bt: #4A504B; }
+.sv-sans-libelle > span { font-size: 14px; font-weight: 500; }
+
+/* Choix en gros boutons (moyen, type) */
+.sv-choix { border: 0; padding: 0; margin: 0; min-width: 0; }
+.sv-choix legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+.sv-choix-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.sv-choix-item { position: relative; display: flex; }
+.sv-choix-item input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sv-choix-item span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px; border: 1.5px solid var(--bordure-champ); border-radius: 12px; background: #FFFFFF; color: var(--texte-2); font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.sv-choix-item span svg { color: var(--c, var(--accent)); }
+.sv-choix-item:hover span { border-color: var(--c, var(--accent)); }
+.sv-choix-item input:checked + span { border: 2px solid var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 13%, #FFFFFF); color: var(--texte); }
+.sv-choix-item input:focus-visible + span { outline: 3px solid var(--texte); outline-offset: 2px; }
+
+/* Choix multiples en étiquettes qui s'allument */
+.sv-etiquettes { display: flex; flex-wrap: wrap; gap: 6px; }
+.sv-etiquette-choix { position: relative; display: inline-flex; }
+.sv-etiquette-choix input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sv-etiquette-choix span { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px 6px 12px; border-radius: 999px; border: 1.5px solid var(--bordure-champ); background: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s; }
+.sv-etiquette-choix span::before { content: '+'; font-weight: 700; color: var(--accent); width: 12px; text-align: center; }
+.sv-etiquette-choix:hover span { border-color: var(--accent); }
+.sv-etiquette-choix input:checked + span { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.sv-etiquette-choix input:checked + span::before { content: '✓'; color: #FFFFFF; }
+.sv-etiquette-choix input:focus-visible + span { outline: 3px solid var(--texte); outline-offset: 2px; }
 
 /* Onglets « Mon suivi » / « Carnet des partenaires » */
 .sv-onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--bordure); margin: -6px 0 2px; overflow-x: auto; scrollbar-width: none; }
@@ -89,7 +130,7 @@
 
 /* Carnet des partenaires */
 .sv-partenaires { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.sv-partenaire { border: 1px solid var(--bordure); border-left: 4px solid #3F6B4E; border-radius: 12px; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; background: #FFFFFF; }
+.sv-partenaire { border: 1px solid var(--bordure); border-left: 5px solid var(--t, #3F6B4E); border-radius: 12px; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; background: #FFFFFF; }
 .sv-partenaire p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .sv-partenaire-nom { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; min-height: 44px; justify-content: center; }
 .sv-partenaire-nom strong { font-size: 15px; text-decoration: underline; text-decoration-color: var(--bordure-champ); text-underline-offset: 3px; overflow-wrap: anywhere; }
@@ -110,12 +151,13 @@
 .sv-periode .sv-champ { flex: 0 1 220px; }
 .sv-periode-texte { margin: -4px 0 0; }
 .sv-tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.sv-tuile { border: 1px solid var(--bordure); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: #FFFFFF; }
-.sv-tuile-titre { font-size: 13px; font-weight: 600; color: var(--texte-2); }
-.sv-tuile-nombre { font-family: var(--titre); font-size: 30px; line-height: 1.1; }
+.sv-tuile { border: 1px solid var(--bordure); border-top: 4px solid var(--c, var(--accent)); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: color-mix(in srgb, var(--c, var(--accent)) 5%, #FFFFFF); }
+.sv-tuile-titre { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.sv-tuile-icone { flex: none; width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--c, var(--accent)); color: #FFFFFF; }
+.sv-tuile-nombre { font-family: var(--titre); font-size: 30px; line-height: 1.1; color: color-mix(in srgb, var(--c, var(--accent)) 70%, #000000); }
 .sv-tuile-objectif, .sv-tuile-aide { font-size: 12px; color: var(--texte-2); }
 .sv-barre { display: block; height: 6px; border-radius: 3px; background: #EFEDE6; overflow: hidden; }
-.sv-barre span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.sv-barre span { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 3px; }
 .sv-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .sv-detail h4 { margin: 0 0 6px; font-size: 13px; color: var(--accent); }
 .sv-detail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
@@ -128,6 +170,8 @@
 .sv-tableau th, .sv-tableau td { padding: 7px 8px; border-bottom: 1px solid var(--bordure); text-align: right; white-space: nowrap; }
 .sv-tableau th[scope="row"], .sv-tableau thead th:first-child { text-align: left; font-weight: 600; }
 .sv-tableau thead th { font-size: 12px; color: var(--texte-2); font-weight: 600; white-space: normal; vertical-align: bottom; }
+.sv-cellule { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.sv-mini { display: inline-block; width: 48px; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--c) var(--p), #EFEDE6 var(--p)); }
 .sv-objectifs summary { cursor: pointer; font-family: var(--titre); font-size: 16px; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
 .sv-aboutissements .case { min-height: 36px; }
 

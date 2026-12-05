@@ -78,10 +78,20 @@ export function vise(objectif, periode, unite) {
   return Math.max(1, Math.round(Number(objectif) * jours / (unite === 'semaine' ? 7 : 30.44)));
 }
 
-function tuile(titre, n, cible, aide = '') {
+// Couleur et icône de chaque chiffre (palette de la carte).
+const INDIC = {
+  contacts: ['#2F6DB5', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M18 8v6M15 11h6"/>'],
+  echanges: ['#6E4FA8', '<path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM19 9h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v3l-3-3h-4"/>'],
+  partenaires: ['#3F6B4E', '<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/>'],
+  immersions: ['#A85A14', '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>'],
+  embauches: ['#1F7A6C', '<path d="m5 12 5 5L20 7"/>'],
+  autres: ['#B3406E', '<path d="M3 11 12 4l9 7M5 10v10h14V10"/>']
+};
+function tuile(titre, n, cible, aide = '', indic = 'contacts') {
   const pct = cible ? Math.min(100, Math.round((n / cible) * 100)) : 0;
-  return `<div class="sv-tuile">
-    <span class="sv-tuile-titre">${esc(titre)}</span>
+  const [couleur, chemin] = INDIC[indic];
+  return `<div class="sv-tuile" style="--c:${couleur}">
+    <span class="sv-tuile-titre"><span class="sv-tuile-icone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${chemin}</svg></span>${esc(titre)}</span>
     <strong class="sv-tuile-nombre">${nombre(n)}</strong>
     ${cible ? `<span class="sv-tuile-objectif">sur ${nombre(cible)} visé${cible > 1 ? 's' : ''}</span>
       <span class="sv-barre" role="img" aria-label="${nombre(n)} sur ${nombre(cible)}"><span style="width:${pct}%"></span></span>` : ''}
@@ -95,6 +105,11 @@ function petitTableau(titre, lignes, vide = 'Rien sur la période.') {
     ? `<ul>${l.map(([lib, n]) => `<li><span>${esc(lib)}</span><strong>${nombre(n)}</strong></li>`).join('')}</ul>`
     : `<p class="vide">${esc(vide)}</p>`}</div>`;
 }
+
+// Mois par mois : une petite barre colorée à côté de chaque nombre (longueur relative au plus grand mois).
+const COLONNES_MOIS = [[(m) => m.nouveaux, 'contacts'], [(m) => m.echanges, 'echanges'], [(m) => m.partenaires, 'partenaires'], [(m) => m.about.immersion, 'immersions'], [(m) => m.about.embauche, 'embauches']];
+const max = (mois, lire) => Math.max(...mois.map(lire), 0);
+const cellule = (n, plus, indic) => `<td><span class="sv-cellule"><span class="sv-mini" style="--c:${INDIC[indic][0]};--p:${plus ? Math.round((n / plus) * 100) : 0}%" aria-hidden="true"></span>${nombre(n)}</span></td>`;
 
 // bilan : { periode, du, au, echanges, objectifs, erreur, messageObjectifs }, idx : index des communes et bassins.
 export function htmlBilan(suivis, bilan, idx, bassins) {
@@ -123,12 +138,12 @@ export function htmlBilan(suivis, bilan, idx, bassins) {
     <p class="aide sv-periode-texte">Du ${esc(dateFr(p[0]))} au ${esc(dateFr(p[1]))}.</p>
 
     <div class="sv-tuiles">
-      ${tuile('Nouveaux contacts', c.nouveaux, vise(o.contacts_semaine, p, 'semaine'))}
-      ${tuile('Échanges', c.echanges, vise(o.echanges_semaine, p, 'semaine'), `avec ${nombre(c.contactsJoints)} contact${c.contactsJoints > 1 ? 's' : ''}`)}
-      ${tuile('Nouveaux partenaires', c.partenaires, vise(o.partenaires_mois, p, 'mois'))}
-      ${tuile('Immersions obtenues', c.about.immersion)}
-      ${tuile('Embauches', c.about.embauche)}
-      ${tuile('Visites, ateliers, logements', c.about.visite + c.about.atelier + c.about.logement)}
+      ${tuile('Nouveaux contacts', c.nouveaux, vise(o.contacts_semaine, p, 'semaine'), '', 'contacts')}
+      ${tuile('Échanges', c.echanges, vise(o.echanges_semaine, p, 'semaine'), `avec ${nombre(c.contactsJoints)} contact${c.contactsJoints > 1 ? 's' : ''}`, 'echanges')}
+      ${tuile('Nouveaux partenaires', c.partenaires, vise(o.partenaires_mois, p, 'mois'), '', 'partenaires')}
+      ${tuile('Immersions obtenues', c.about.immersion, null, '', 'immersions')}
+      ${tuile('Embauches', c.about.embauche, null, '', 'embauches')}
+      ${tuile('Visites, ateliers, logements', c.about.visite + c.about.atelier + c.about.logement, null, '', 'autres')}
     </div>
 
     <div class="sv-details">
@@ -143,7 +158,7 @@ export function htmlBilan(suivis, bilan, idx, bassins) {
       <div class="sv-tableau-defile">
         <table class="sv-tableau">
           <thead><tr><th scope="col">Mois</th><th scope="col">Nouveaux contacts</th><th scope="col">Échanges</th><th scope="col">Nouveaux partenaires</th><th scope="col">Immersions</th><th scope="col">Embauches</th></tr></thead>
-          <tbody>${mois.map((m) => `<tr><th scope="row">${esc(m.libelle)}</th><td>${nombre(m.nouveaux)}</td><td>${nombre(m.echanges)}</td><td>${nombre(m.partenaires)}</td><td>${nombre(m.about.immersion)}</td><td>${nombre(m.about.embauche)}</td></tr>`).join('')}</tbody>
+          <tbody>${mois.map((m) => `<tr><th scope="row">${esc(m.libelle)}</th>${COLONNES_MOIS.map(([lire, indic]) => cellule(lire(m), max(mois, lire), indic)).join('')}</tr>`).join('')}</tbody>
         </table>
       </div>
     </section>
@@ -182,12 +197,12 @@ export function htmlBilan(suivis, bilan, idx, bassins) {
 }
 
 // ---------- Export CSV (séparateur « ; », encodage UTF-8 avec BOM pour Excel) ----------
-const cellule = (v) => {
+const celluleCsv = (v) => {
   const s = String(v ?? '');
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 function telecharger(nom, lignes) {
-  const texte = '﻿' + lignes.map((l) => l.map(cellule).join(';')).join('\r\n');
+  const texte = '﻿' + lignes.map((l) => l.map(celluleCsv).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([texte], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url; a.download = nom;
