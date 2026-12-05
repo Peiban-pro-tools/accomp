@@ -40,7 +40,7 @@ export function barreOutils(cadre) {
 const COUCHES = [
   ['gare', 'Gares'], ['lio', 'Cars liO'], ['urbain', 'Bus urbains'], ['covoit', 'Aires de covoiturage']
 ];
-const memoire = { types: new Set(COUCHES.map(([k]) => k)), visible: false, date: null };
+const memoire = { types: new Set(COUCHES.map(([k]) => k)), visible: false, date: null, autreJour: false, journee: false };
 
 // options : { cadre, carte: () => carte, ref, surOuverture() }
 export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuverture = () => {} }) {
@@ -84,22 +84,42 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
     const m = mentionsLigne(id).includes('scolaire') ? ' · période scolaire seulement' : '';
     return l ? `<li><button type="button" class="bouton-ligne" data-tc-ligne="${esc(id)}">${puce(l)}<span>${esc(l.n || '')}<small>${esc(reseau(l.r).nom)}${m}</small></span></button></li>` : '';
   };
+  const replie = (titre, ids) => `<details class="replie-lignes"><summary>${titre}</summary><ul class="liste-lignes">${ids.map(ligneBouton).join('')}</ul></details>`;
   const triLignes = (ids) => [...ids].sort((x, y) => (etat.donnees.lignes[x].c || '').localeCompare(etat.donnees.lignes[y].c || '', 'fr', { numeric: true }) || x.localeCompare(y));
 
-  // Choix du jour, commun à tous les horaires du panneau.
+  // Choix du jour, commun à tous les horaires du panneau : Aujourd'hui, Demain ou un autre jour.
   function choixJour() {
     const d = memoire.date;
+    const auj = H.aujourdhui(); const dem = H.ajouterJours(auj, 1);
+    const autre = memoire.autreJour || (d !== auj && d !== dem);
     const notes = [];
-    if (idxH && H.estVacances(d, idxH)) notes.push('vacances scolaires (zone C)');
+    if (idxH && H.estVacances(d, idxH)) notes.push('vacances scolaires');
     if (H.estFerie(d)) notes.push('jour férié');
     const fin = idxH ? Object.values(idxH.fin).sort().pop() : '';
+    const bouton = (cle, libelle, actif) => `<button type="button" class="choix-jour-bouton" data-tc="${cle}" aria-pressed="${actif}">${libelle}</button>`;
     return `<div class="choix-jour">
-        <label>Jour <input type="date" data-tc-date value="${esc(d)}"${idxH ? ` min="${esc(idxH.base)}" max="${esc(fin)}"` : ''}></label>
-        ${d !== H.aujourdhui() ? '<button type="button" class="lien-changer" data-tc="aujourdhui">Aujourd\'hui</button>' : ''}
-        <span class="jour-long">${esc(H.dateLongue(d))}${notes.length ? ` · ${esc(notes.join(' · '))}` : ''}</span>
+        ${bouton('aujourdhui', 'Aujourd\'hui', !autre && d === auj)}${bouton('demain', 'Demain', !autre && d === dem)}${bouton('autre-jour', 'Autre jour', autre)}
+        ${autre ? `<input type="date" data-tc-date aria-label="Choisir le jour" value="${esc(d)}"${idxH ? ` min="${esc(idxH.base)}" max="${esc(fin)}"` : ''}>` : ''}
+        ${autre || notes.length ? `<span class="jour-long">${autre ? esc(H.dateLongue(d)) : ''}${autre && notes.length ? ' · ' : ''}${esc(notes.join(' · '))}</span>` : ''}
       </div>`;
   }
-  const avertissement = () => `<p class="note-horaires">${esc(H.AVERTISSEMENT)}</p>`;
+  const avertissement = () => `<details class="note-horaires"><summary>Horaires prévus, à confirmer</summary>${esc(H.AVERTISSEMENT)}</details>`;
+
+  // Prochains départs (aujourd'hui : à partir de maintenant ; autre jour : les premiers), ou toute la journée.
+  const PROCHAINS = 5;
+  function minuteDepart() {
+    if (memoire.date !== H.aujourdhui()) return -1;
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes();
+  }
+  const cleHoraires = () => `${memoire.date}|${memoire.journee ? 'j' : `p${Math.floor(minuteDepart() / 5)}`}`;
+  function choisir(xs) {
+    if (memoire.journee) return { montres: xs, restants: xs.length };
+    const apres = xs.filter((x) => x.t >= minuteDepart());
+    return { montres: apres.slice(0, PROCHAINS), restants: apres.length };
+  }
+  const basculeJournee = () => `<button type="button" class="lien-changer" data-tc="journee">${memoire.journee ? 'Prochains départs seulement' : 'Toute la journée'}</button>`;
+  const motProchain = () => (memoire.date === H.aujourdhui() ? 'prochains' : 'premiers');
 
   // Départs d'un arrêt (bus, cars) : par ligne puis par destination, heures en pastilles.
   async function htmlDepartsBus(aid, ids) {
@@ -121,13 +141,16 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
       for (const x of ds) { if (!parDest.has(x.dest)) parDest.set(x.dest, []); parDest.get(x.dest).push(x); }
       const lignesDest = [...parDest].map(([dest, xs]) => {
         const pastille = (x) => { if (x.scolaire) scol = true; return `<span class="heure${x.scolaire ? ' heure-scolaire' : ''}">${H.heure(x.t)}${x.scolaire ? '*' : ''}</span>`; };
-        const debut = xs.slice(0, 12).map(pastille).join('');
-        const suite = xs.length > 12 ? `<details class="plus-heures"><summary>Voir les ${nombre(xs.length - 12)} autres départs</summary>${xs.slice(12).map(pastille).join('')}</details>` : '';
-        return `<div class="vers"><span>Vers <strong>${esc(dest)}</strong> · ${xs.length > 1 ? `${nombre(xs.length)} départs, premier ${H.heure(xs[0].t)}, dernier ${H.heure(xs[xs.length - 1].t)}` : `1 départ, à ${H.heure(xs[0].t)}`}</span><div class="heures">${debut}</div>${suite}</div>`;
+        const { montres, restants } = choisir(xs);
+        const dernier = `dernier ${H.heure(xs[xs.length - 1].t)}`;
+        const info = memoire.journee
+          ? (xs.length > 1 ? `${nombre(xs.length)} départs, premier ${H.heure(xs[0].t)}, ${dernier}` : `1 départ, à ${H.heure(xs[0].t)}`)
+          : (montres.length ? (restants > montres.length ? dernier : '') : `plus de départ aujourd'hui (${dernier})`);
+        return `<div class="vers"><span>Vers <strong>${esc(dest)}</strong>${info ? ` · ${info}` : ''}</span>${montres.length ? `<div class="heures">${montres.map(pastille).join('')}</div>` : ''}</div>`;
       }).join('');
-      blocs.push(`<div class="depart-ligne">${puce(l)} <strong>${esc(l.n || '')}</strong>${lignesDest}</div>`);
+      blocs.push(`<div class="depart-ligne"><div class="titre-depart">${puce(l)} <strong>${esc(l.n || '')}</strong></div>${lignesDest}</div>`);
     }
-    return `${blocs.join('')}${scol ? '<p class="petite-note">* Période scolaire seulement : pas de passage pendant les vacances.</p>' : ''}`;
+    return `${blocs.join('')}${basculeJournee()}${scol ? '<p class="petite-note">* Période scolaire seulement : pas de passage pendant les vacances.</p>' : ''}`;
   }
 
   // Départs d'une gare (trains et cars TER, Intercités) : par axe et par direction, une ligne par train.
@@ -137,6 +160,7 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
     if (hv) return `<p class="petite-note">${esc(hv)}</p>`;
     const a = etat.donnees.arrets[aid];
     const blocs = [];
+    let total = 0;
     for (const lid of triLignes(a.lignes)) {
       const l = etat.donnees.lignes[lid];
       const f = await H.chargerLigne(lid);
@@ -144,13 +168,15 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
       for (const sens of [0, 1]) {
         const xs = ds.filter((x) => x.sens === sens);
         if (!xs.length) continue;
+        total += xs.length;
         const vers = etat.donnees.arrets[l.sens[sens][l.sens[sens].length - 1]]?.nom || '';
-        const lignes = xs.map((x) => `<li><span class="heure">${H.heure(x.t)}</span> <span>${esc(x.dest)}</span>${x.mode ? ` <small class="mode-train">${esc(H.MODES[x.mode])}</small>` : ''}${x.num ? ` <small>n° ${esc(x.num)}</small>` : ''}</li>`);
-        const tout = lignes.length > 10 ? `${lignes.slice(0, 10).join('')}</ul><details class="plus-heures"><summary>Voir les ${nombre(lignes.length - 10)} autres</summary><ul class="liste-trains">${lignes.slice(10).join('')}` : lignes.join('');
-        blocs.push(`<div class="depart-ligne"><strong>Direction ${esc(vers)}</strong> <small>(${esc(l.n)})</small><ul class="liste-trains">${tout}</ul>${lignes.length > 10 ? '</details>' : ''}</div>`);
+        const { montres } = choisir(xs);
+        const lignes = montres.map((x) => `<li><span class="heure">${H.heure(x.t)}</span> <span>${esc(x.dest)}</span>${x.mode ? ` <small class="mode-train">${esc(H.MODES[x.mode])}</small>` : ''}</li>`).join('');
+        blocs.push(`<div class="depart-ligne"><strong>Direction ${esc(vers)}</strong>${lignes ? `<ul class="liste-trains">${lignes}</ul>` : `<span class="petite-note">Plus de départ aujourd'hui (dernier ${H.heure(xs[xs.length - 1].t)}).</span>`}</div>`);
       }
     }
-    return blocs.length ? `${blocs.join('')}<p class="petite-note">Destination finale du train ; « Car TER » : car qui remplace ou complète le train. TGV, OUIGO et trains de nuit non affichés.</p>` : '<p class="petite-note">Aucun train ni car TER ce jour-là.</p>';
+    if (!total) return '<p class="petite-note">Aucun train ni car TER ce jour-là.</p>';
+    return `${blocs.join('')}${basculeJournee()}<p class="petite-note">Destination finale du train. « Car TER » : car qui remplace ou complète le train. TGV, OUIGO et trains de nuit non affichés.</p>`;
   }
 
   // Fiche horaire simplifiée d'une ligne pour le jour choisi : arrêts principaux en lignes, courses en colonnes.
@@ -168,12 +194,12 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
       const vers = etat.donnees.arrets[liste[liste.length - 1]]?.nom || '?';
       if (!cs.length) return `<details class="sens-ligne"${sens === 0 ? ' open' : ''}><summary>Vers ${esc(vers)} <small>(aucune course ce jour-là)</small></summary></details>`;
       if (cs.some((c) => c.scolaire)) scol = true;
-      const tete = cs.map((c) => `<th scope="col">${c.scolaire ? '*' : ''}${c.mode ? esc(['', 'Car', 'IC', 'Car rés.'][c.mode]) : ''}</th>`).join('');
+      const tete = cs.map((c) => `<th scope="col">${c.scolaire ? '*' : ''}${c.mode ? esc(['', 'Car', 'IC', 'Car rés.'][c.mode]) : ''}${c.num ? `<small>${c.mode ? '<br>' : ''}${esc(c.num)}</small>` : ''}</th>`).join('');
       const lignes = arrets.map((a, i) => `<tr><th scope="row">${esc(etat.donnees.arrets[a]?.nom || '?')}</th>${cs.map((c) => `<td>${c.heures[i] === null ? '–' : H.heure(c.heures[i])}</td>`).join('')}</tr>`).join('');
       return `<details class="sens-ligne"${sens === 0 ? ' open' : ''}><summary>Vers ${esc(vers)} <small>(${nombre(cs.length)} course${cs.length > 1 ? 's' : ''})</small></summary>
         <div class="tableau-horaires" tabindex="0" role="region" aria-label="Fiche horaire vers ${esc(vers)}"><table><thead><tr><th scope="col"></th>${tete}</tr></thead><tbody>${lignes}</tbody></table></div></details>`;
     }).join('');
-    return `${parts}<p class="petite-note">Arrêts principaux seulement ; « – » : la course ne passe pas à cet arrêt.${scol ? ' * Période scolaire seulement.' : ''}${l.r === 'train' ? ' IC : Intercités ; Car : car TER ; Car rés. : car sur réservation.' : ''}</p>`;
+    return `${parts}<p class="petite-note">Arrêts principaux seulement ; « – » : la course ne passe pas à cet arrêt.${scol ? ' * Période scolaire seulement.' : ''}${l.r === 'train' ? ' En tête de colonne : numéro du train ; IC : Intercités ; Car : car TER ; Car rés. : car sur réservation.' : ''}</p>`;
   }
   const lienSite = (r) => (reseau(r).site ? `<a href="${esc(reseau(r).site)}" target="_blank" rel="noopener">Horaires sur le site ${esc(reseau(r).nom)}</a>` : '');
   // Lignes qui s'arrêtent à moins de 400 m d'un point (pour une gare ou une aire de covoiturage).
@@ -216,7 +242,7 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
     const a = etat.donnees.arrets[id];
     const lignes = triLignes(a.lignes);
     const train = a.r === 'train';
-    const departs = blocHoraires(`arret|${id}|${memoire.date}`, () => (train ? htmlDepartsTrain(id) : htmlDepartsBus(id, lignes)));
+    const departs = blocHoraires(`arret|${id}|${cleHoraires()}`, () => (train ? htmlDepartsTrain(id) : htmlDepartsBus(id, lignes)));
     return `
       ${haut(`<span class="sur-titre">${train ? 'Gare' : 'Arrêt'} · ${esc(reseau(a.r).nom)}</span>`)}
       <div><h2>${esc(a.nom)}</h2><span class="sous-titre">${esc(idx.nomCommune.get(a.commune) || 'Hors de l\'Aude')}</span></div>
@@ -224,8 +250,7 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
       ${choixJour()}
       <div class="departs">${departs}</div>
       ${avertissement()}
-      <div class="rubrique"><strong>${lignes.length > 1 ? `${nombre(lignes.length)} lignes passent ici` : 'Ligne qui passe ici'}</strong></div>
-      <ul class="liste-lignes">${lignes.map(ligneBouton).join('')}</ul>
+      ${replie(lignes.length > 1 ? `${nombre(lignes.length)} lignes passent ici` : '1 ligne passe ici', lignes)}
       ${lienSite(a.r)}
       ${retour}`;
   }
@@ -262,7 +287,7 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
     const g = etat.donnees.gares[i];
     const lignes = lignesProches(g.lat, g.lng);
     const a = g.arret && etat.donnees.arrets[g.arret];
-    const trains = a ? blocHoraires(`arret|${g.arret}|${memoire.date}`, () => htmlDepartsTrain(g.arret)) : '';
+    const trains = a ? blocHoraires(`arret|${g.arret}|${cleHoraires()}`, () => htmlDepartsTrain(g.arret)) : '';
     return `
       ${haut('<span class="sur-titre">Gare SNCF</span>')}
       <div><h2>${esc(g.nom)}</h2><span class="sous-titre">${esc(idx.nomCommune.get(g.commune) || '')}</span></div>
@@ -270,9 +295,9 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
       ${choixJour()}
       <div class="departs">${trains}</div>
       ${avertissement()}
-      <div class="rubrique"><strong>Axes ferroviaires</strong></div><ul class="liste-lignes">${triLignes(a.lignes).map(ligneBouton).join('')}</ul>` : '<p class="petite-note">Aucun train ni car TER trouvé dans le fichier SNCF pour cette gare.</p>'}
+      ${replie(`Axes ferroviaires (${nombre(a.lignes.length)})`, triLignes(a.lignes))}` : '<p class="petite-note">Aucun train ni car TER trouvé dans le fichier SNCF pour cette gare.</p>'}
       <a href="${SITE_TER}" target="_blank" rel="noopener">Horaires sur le site TER Occitanie</a>
-      ${lignes.length ? `<div class="rubrique"><strong>Lignes de car et de bus à moins de 400 m</strong></div><ul class="liste-lignes">${lignes.map(ligneBouton).join('')}</ul>` : '<p class="petite-note">Aucun arrêt de car ou de bus repéré à moins de 400 m.</p>'}
+      ${lignes.length ? replie(`Cars et bus à moins de 400 m (${nombre(lignes.length)})`, lignes) : '<p class="petite-note">Aucun arrêt de car ou de bus repéré à moins de 400 m.</p>'}
       ${retour}`;
   }
 
@@ -366,7 +391,10 @@ export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuvert
     if (t === 'masquer') return desactiver();
     if (t === 'accueil') return voir(null);
     if (t === 'effacer-ligne') { obtenirCarte().effacerLigne(); return voir(null); }
-    if (t === 'aujourdhui') { memoire.date = H.aujourdhui(); return maj(); }
+    if (t === 'aujourdhui') { memoire.date = H.aujourdhui(); memoire.autreJour = false; return maj(); }
+    if (t === 'demain') { memoire.date = H.ajouterJours(H.aujourdhui(), 1); memoire.autreJour = false; return maj(); }
+    if (t === 'autre-jour') { memoire.autreJour = true; maj(); return panneau.querySelector('[data-tc-date]')?.focus(); }
+    if (t === 'journee') { memoire.journee = !memoire.journee; return maj(); }
   });
   panneau.addEventListener('change', (e) => {
     if (e.target.matches('[data-tc-date]')) {

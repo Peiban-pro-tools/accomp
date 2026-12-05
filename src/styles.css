@@ -478,9 +478,10 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .etiquette-tc { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 999px; background: #EFEDE6; color: var(--texte-2); }
 
 /* Horaires (panneau Transports) */
-.choix-jour { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; }
-.choix-jour label { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
-.choix-jour input[type="date"] { height: 40px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 10px; font: inherit; color: var(--texte); background: #FFFFFF; }
+.choix-jour { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.choix-jour-bouton { height: 36px; padding: 0 12px; border: 1px solid var(--bordure-champ); border-radius: 999px; background: #FFFFFF; font: inherit; font-size: 14px; color: var(--texte); cursor: pointer; }
+.choix-jour-bouton[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
+.choix-jour input[type="date"] { height: 36px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 10px; font: inherit; color: var(--texte); background: #FFFFFF; }
 .choix-jour .jour-long { flex-basis: 100%; font-size: 13px; color: var(--texte-2); }
 .departs, .fiche-horaire { display: flex; flex-direction: column; gap: 10px; }
 .depart-ligne { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--bordure); border-radius: 12px; font-size: 14px; }
@@ -497,7 +498,12 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .liste-trains li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; }
 .mode-train { padding: 2px 6px; border-radius: 999px; background: #EFEDE6; }
 .mentions-ligne { margin: 0; padding: 0 0 0 18px; font-size: 13px; color: var(--texte-2); }
-.note-horaires { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FBF4E4; color: #6B4E12; font-size: 12px; line-height: 1.45; }
+.note-horaires { margin: 0; padding: 6px 10px; border-radius: 10px; background: #FBF4E4; color: #6B4E12; font-size: 12px; line-height: 1.45; }
+.note-horaires summary { cursor: pointer; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
+.replie-lignes summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 40px; display: flex; align-items: center; color: var(--accent); }
+.replie-lignes[open] summary { margin-bottom: 6px; }
+.titre-depart { display: flex; align-items: center; gap: 8px; }
+.tableau-horaires thead small { font-weight: 400; }
 .tableau-horaires { overflow-x: auto; margin-top: 10px; border: 1px solid var(--bordure); border-radius: 10px; }
 .tableau-horaires:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tableau-horaires table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
