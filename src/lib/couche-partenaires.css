@@ -1,0 +1,11 @@
+/* Pastille des partenaires (suivi de prospection) sur la carte */
+.partenaire-leaflet { background: none; border: 0; }
+.badge-partenaire { width: 22px; height: 22px; border-radius: 7px; background: #3F6B4E; border: 2px solid #FFFFFF; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.partenaire-leaflet:hover .badge-partenaire, .partenaire-leaflet:focus-visible .badge-partenaire { transform: scale(1.12); }
+.partenaire-leaflet:focus, .partenaire-leaflet:focus-visible { outline: none; }
+.partenaire-leaflet:focus-visible .badge-partenaire { outline: 3px solid var(--texte); outline-offset: 2px; }
+.bulle-partenaire { display: flex; flex-direction: column; gap: 4px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.4; }
+.bulle-partenaire strong { font-size: 14px; }
+.bulle-partenaire > span { color: #5F665F; }
+.bulle-partenaire ul { margin: 2px 0; padding-left: 18px; }
+.bulle-partenaire a { color: #3F6B4E; font-weight: 600; text-decoration: underline; }

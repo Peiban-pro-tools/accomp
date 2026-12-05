@@ -22,6 +22,14 @@ export const TYPES_COURTS = { entreprise: 'Entreprise', partenaire: 'Partenaire'
 
 export const RATTACHEMENTS = { montpellier: 'Montpellier', toulouse: 'Toulouse', les_deux: 'Montpellier et Toulouse' };
 
+// Ce que le partenaire accepte concrètement (carnet des partenaires), selon le type de contact.
+export const ENGAGEMENTS = {
+  entreprise: [['immersion', 'Accueille des immersions (PMSMP)'], ['recrutement', 'Recrute'], ['visite', "Fait visiter l'entreprise"], ['atelier', 'Intervient en atelier'], ['offres', 'Transmet ses offres']],
+  partenaire: [['orientations', 'Reçoit des orientations'], ['coanimation', 'Co-anime des ateliers'], ['informations', 'Échange des informations sur les dispositifs']],
+  logement: [['logements', 'Propose des logements'], ['visale', 'Accepte la garantie Visale'], ['iml', "Travaille en intermédiation locative"]]
+};
+export const ENGAGEMENT = Object.fromEntries(Object.values(ENGAGEMENTS).flat());
+
 export const MOYENS = { appel: 'Appel', mail: 'Mail', visite: 'Visite', rendez_vous: 'Rendez-vous', salon: 'Salon ou forum', autre: 'Autre' };
 
 // Action proposée selon le statut : [délai en jours, texte]. Réglable par Ophélie (gardé dans ce navigateur).
@@ -63,14 +71,15 @@ export function proposition(statut, depuis = isoJour()) {
   return { relance: n ? ajouterJours(depuis, n) : '', action };
 }
 
-const COLONNES = 'id, type_contact, siret, structure_id, nom, commune_insee, secteur, statut, rattachement, prochaine_relance, action_prevue, interlocuteur_nom, interlocuteur_fonction, telephone, courriel, note, created_at, updated_at';
+const COLONNES = 'id, type_contact, siret, structure_id, nom, commune_insee, secteur, statut, rattachement, prochaine_relance, action_prevue, interlocuteur_nom, interlocuteur_fonction, telephone, courriel, note, engagements, metiers_concernes, conditions, created_at, updated_at';
 export const CHAMPS_SUIVI = ['type_contact', 'siret', 'structure_id', 'nom', 'commune_insee', 'secteur', 'statut', 'rattachement', 'prochaine_relance',
-  'action_prevue', 'interlocuteur_nom', 'interlocuteur_fonction', 'telephone', 'courriel', 'note'];
+  'action_prevue', 'interlocuteur_nom', 'interlocuteur_fonction', 'telephone', 'courriel', 'note', 'engagements', 'metiers_concernes', 'conditions'];
 const COLONNES_ECHANGE = 'id, suivi_id, date_echange, moyen, interlocuteur, objet, resultat, suite, created_at';
 
 function verifier(res, quoi) {
   if (res.error) {
     const m = res.error.message || '';
+    if (/engagements|metiers_concernes|conditions/i.test(m)) throw new Error(`${quoi} : colonnes du carnet absentes. Le script 14b_carnet_partenaires.sql a-t-il été lancé dans Supabase ?`);
     if (/does not exist|schema cache|Could not find/i.test(m)) throw new Error(`${quoi} : tables absentes. Le script 14_suivi_prospection.sql a-t-il été lancé dans Supabase ?`);
     if (/duplicate key|unique/i.test(m)) throw new Error('Ce contact est déjà dans votre suivi.');
     throw new Error(`${quoi} : ${m}`);
@@ -145,3 +154,16 @@ export async function suivreDepuisCarte({ type_contact, siret = null, structure_
 }
 // Type de contact d'une structure de la carte.
 export const typeDeStructure = (s) => (s.type_besoin === 'logement' || s.type_besoin === 'hebergement' ? 'logement' : 'partenaire');
+
+// Partenaires (statut « Partenaire ») avec de quoi les placer sur la carte : structure, entreprise (SIRET) ou commune.
+export async function listerPartenaires() {
+  const res = await supabase.from('prospection_suivi').select('id, type_contact, siret, structure_id, nom, commune_insee, engagements').eq('statut', 'partenaire').range(0, 1999);
+  const l = verifier(res, 'Lecture des partenaires');
+  const sirets = [...new Set(l.filter((x) => x.siret).map((x) => x.siret))];
+  const positions = new Map();
+  for (let i = 0; i < sirets.length; i += 200) {
+    const r = await supabase.from('entreprises').select('siret, lat, lng, commune_insee').in('siret', sirets.slice(i, i + 200));
+    for (const e of verifier(r, 'Position des entreprises')) positions.set(e.siret, e);
+  }
+  return l.map((x) => ({ ...x, entreprise: x.siret ? positions.get(x.siret) || null : null }));
+}

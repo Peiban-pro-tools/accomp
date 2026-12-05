@@ -4,6 +4,7 @@ import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, sansAccueil, centreCommune } from '../lib/carte.js';
 import { modifierStructure, retirerStructure, retablirStructure, geocoder } from '../lib/db.js';
 import { COUVERTURE } from '../lib/couverture.js';
+import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { ETIQUETTES, lienTheme, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
@@ -243,6 +244,7 @@ export function vueCarte(ref, params = {}) {
   return {
     html,
     monter(racine) {
+      const partenaires = couchePartenaires(ref);
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
@@ -276,6 +278,7 @@ export function vueCarte(ref, params = {}) {
             if (etat.selection || etat.liste || etat.mode) ouvrir({ selection: null, liste: null });
           }
         });
+        partenaires.attacher(carte); // pastilles des partenaires du suivi de prospection
         carte.zoomer(etat.bassin, false);
         if (trajet) trajet.redessiner();
       }
@@ -455,6 +458,7 @@ export function vueCarte(ref, params = {}) {
         racine.removeEventListener('click', surClic); racine.removeEventListener('submit', surEnvoi);
         trajet.detruire();
         plein.detruire();
+        partenaires.detruire();
         carte.detruire();
       };
     }

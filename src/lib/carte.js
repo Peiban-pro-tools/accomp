@@ -451,6 +451,7 @@ export function creerCarte(conteneur, options) {
     afficherZone, effacerZone, cadrerZone, pointDepuisEvenement, cadrerCommune,
     afficherTransports, typesTransports, afficherLigne, effacerLigne, centrerSur, effacerTransports,
     afficherItineraire, effacerItineraire,
+    leaflet: carte, // carte Leaflet, pour les couches ajoutées par d'autres modules (partenaires du suivi)
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

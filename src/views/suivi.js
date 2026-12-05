@@ -5,7 +5,7 @@ import './suivi.css';
 import { icon } from '../lib/icons.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import {
-  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, lireDelais, enregistrerDelais,
+  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, lireDelais, enregistrerDelais,
   isoJour, ajouterJours, proposition, listerSuivis, derniersEchanges, lireSuivi, ajouterSuivi, modifierSuivi, supprimerSuivi,
   listerEchanges, ajouterEchange, supprimerEchange
 } from '../lib/suivi.js';
@@ -31,6 +31,7 @@ export function vueSuivi(ref, params = {}) {
   const etat = {
     suivis: null, derniers: new Map(), erreur: '', message: '',
     filtre: { texte: '', type: '', statut: '', bassin: '', rattachement: '' },
+    onglet: params.carnet ? 'carnet' : 'suivi', carnet: { texte: '', type: '', engagement: '' },
     // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' }
     panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : null,
     fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', occupe: false
@@ -96,7 +97,7 @@ export function vueSuivi(ref, params = {}) {
     : `<p class="vide">${etat.suivis.length ? 'Aucune relance prévue dans les 7 jours.' : 'Aucun contact suivi pour l\'instant. Ajoutez-en un, ou utilisez le bouton « Suivre » sur une fiche de la carte.'}</p>`}`;
   }
 
-  function htmlListe() {
+  function htmlSuivi() {
     if (etat.erreur) return `<h2 id="titre-liste">Mon suivi</h2><p class="message-erreur" role="alert">${esc(etat.erreur)}</p>`;
     if (!etat.suivis) return '<h2 id="titre-liste">Mon suivi</h2><p class="vide">Chargement…</p>';
     const f = etat.filtre;
@@ -116,7 +117,7 @@ export function vueSuivi(ref, params = {}) {
       </button></li>`;
     };
     return `
-      <div class="panneau-titre"><h2 id="titre-liste">Mon suivi</h2><span class="aide">${nombre(total)} contact${total > 1 ? 's' : ''}${partenaires ? ` · ${nombre(partenaires)} partenaire${partenaires > 1 ? 's' : ''}` : ''}</span></div>
+      <div class="panneau-titre"><h2 id="titre-liste" class="visuellement-cache">Mon suivi</h2><span class="aide">${nombre(total)} contact${total > 1 ? 's' : ''}${partenaires ? ` · ${nombre(partenaires)} partenaire${partenaires > 1 ? 's' : ''}` : ''}</span></div>
       <form class="sv-filtres" role="search" aria-label="Filtrer le suivi" data-action="filtrer">
         <label class="sv-champ sv-champ-texte"><span class="visuellement-cache">Rechercher</span><input name="texte" type="search" placeholder="Nom, secteur, interlocuteur, commune…" value="${esc(f.texte)}" autocomplete="off"></label>
         <label class="sv-champ"><span class="visuellement-cache">Type</span><select name="type">${options(Object.entries(TYPES_COURTS), f.type, 'Tous les types')}</select></label>
@@ -128,11 +129,60 @@ export function vueSuivi(ref, params = {}) {
     : `<p class="vide">${total ? 'Aucun contact ne correspond à ces filtres.' : 'Votre suivi est vide.'}</p>`}`;
   }
 
+  function onglets() {
+    const n = (etat.suivis || []).filter((s) => s.statut === 'partenaire').length;
+    const b = (code, libelle) => `<button type="button" role="tab" class="sv-onglet" data-onglet="${code}" aria-selected="${etat.onglet === code}">${libelle}</button>`;
+    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', 'Mon suivi')}${b('carnet', `Carnet des partenaires${n ? ` (${nombre(n)})` : ''}`)}</div>`;
+  }
+  function htmlListe() {
+    return `${onglets()}${etat.onglet === 'carnet' ? htmlCarnet() : htmlSuivi()}`;
+  }
+
+  // Carnet : les contacts au statut « Partenaire », avec ce qu'ils acceptent concrètement.
+  function htmlCarnet() {
+    if (etat.erreur) return `<h2 id="titre-liste" class="visuellement-cache">Carnet des partenaires</h2><p class="message-erreur" role="alert">${esc(etat.erreur)}</p>`;
+    if (!etat.suivis) return '<p class="vide">Chargement…</p>';
+    const f = etat.carnet;
+    const t = f.texte.trim().toLocaleLowerCase('fr');
+    const tous = etat.suivis.filter((s) => s.statut === 'partenaire');
+    const l = tous.filter((s) => (!f.type || s.type_contact === f.type)
+      && (!f.engagement || (s.engagements || []).includes(f.engagement))
+      && (!t || [s.nom, s.secteur, s.metiers_concernes, s.conditions, s.interlocuteur_nom, idx.nomCommune.get(s.commune_insee)].some((x) => (x || '').toLocaleLowerCase('fr').includes(t))))
+      .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    const groupes = Object.entries(ENGAGEMENTS).map(([type, liste]) => `<optgroup label="${esc(TYPES_COURTS[type])}">${liste.map(([k, lib]) => `<option value="${k}"${k === f.engagement ? ' selected' : ''}>${esc(lib)}</option>`).join('')}</optgroup>`).join('');
+    const carte = (s) => {
+      const ville = idx.nomCommune.get(s.commune_insee) || '';
+      const contact = [
+        s.interlocuteur_nom || s.interlocuteur_fonction ? `<span>${esc([s.interlocuteur_nom, s.interlocuteur_fonction].filter(Boolean).join(', '))}</span>` : '',
+        s.telephone ? `<a href="tel:${esc(s.telephone.replace(/\s/g, ''))}">${esc(s.telephone)}</a>` : '',
+        s.courriel ? `<a href="mailto:${esc(s.courriel)}">${esc(s.courriel)}</a>` : ''
+      ].filter(Boolean).join('');
+      return `<li class="sv-partenaire">
+        <button type="button" class="sv-partenaire-nom" data-ouvrir="${esc(s.id)}"><strong>${esc(s.nom)}</strong><small>${esc(TYPES_COURTS[s.type_contact] || '')}${ville ? ` · ${esc(ville)}` : ''}${s.rattachement ? ` · ${esc(RATTACHEMENTS[s.rattachement])}` : ''}</small></button>
+        ${(s.engagements || []).length ? `<ul class="sv-puces">${s.engagements.map((k) => `<li>${esc(ENGAGEMENT[k] || k)}</li>`).join('')}</ul>` : '<p class="sv-a-renseigner">Ce qu\'il accepte : à renseigner.</p>'}
+        ${s.metiers_concernes ? `<p><b>${s.type_contact === 'logement' ? 'Logements' : 'Métiers'} :</b> ${esc(s.metiers_concernes)}</p>` : ''}
+        ${s.conditions ? `<p><b>Conditions :</b> ${esc(s.conditions)}</p>` : ''}
+        ${contact ? `<div class="sv-contact">${contact}</div>` : ''}
+        <p class="sv-dernier">Dernier échange : ${etat.derniers.has(s.id) ? esc(dateLongue(etat.derniers.get(s.id))) : 'aucun'}</p>
+      </li>`;
+    };
+    return `
+      <div class="panneau-titre"><h2 id="titre-liste" class="visuellement-cache">Carnet des partenaires</h2><span class="aide">${nombre(tous.length)} partenaire${tous.length > 1 ? 's' : ''}</span></div>
+      <form class="sv-filtres" role="search" aria-label="Filtrer le carnet" data-action="filtrer-carnet">
+        <label class="sv-champ sv-champ-texte"><span class="visuellement-cache">Rechercher</span><input name="texte" type="search" placeholder="Nom, métier, condition, commune…" value="${esc(f.texte)}" autocomplete="off"></label>
+        <label class="sv-champ"><span class="visuellement-cache">Type</span><select name="type">${options(Object.entries(TYPES_COURTS), f.type, 'Tous les types')}</select></label>
+        <label class="sv-champ"><span class="visuellement-cache">Ce qu'il accepte</span><select name="engagement"><option value="">Accepte : tout</option>${groupes}</select></label>
+      </form>
+      ${l.length ? `<ul class="sv-partenaires">${l.map(carte).join('')}</ul>`
+    : `<p class="vide">${tous.length ? 'Aucun partenaire ne correspond à ces filtres.' : 'Aucun partenaire pour l\'instant. Un contact entre dans le carnet quand son statut devient « Partenaire ».'}</p>`}`;
+  }
+
   // --- Panneau : fiche d'un contact ---
   function htmlFiche() {
     const s = etat.fiche;
     if (!s) return `${hautPanneau('Contact')}<p class="vide">${etat.erreurPanneau ? esc(etat.erreurPanneau) : 'Chargement…'}</p>`;
     if (etat.sousMode === 'modifier') return htmlFormContact(s);
+    if (etat.sousMode === 'engagements') return htmlFormEngagements(s);
     const ville = idx.nomCommune.get(s.commune_insee) || '';
     const b = idx.bassin.get(bassinDe(s));
     const contact = [
@@ -158,6 +208,7 @@ export function vueSuivi(ref, params = {}) {
           <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="noter">${icon('ajouter', 16)}Noter un échange</button></div>
       </form>
       ${etat.sousMode === 'echange' ? htmlFormEchange(s) : ''}
+      ${s.statut === 'partenaire' || (s.engagements || []).length ? htmlEngagements(s) : ''}
       <div class="rubrique rubrique-contacts"><strong>Interlocuteur</strong>${contact || '<span>Non renseigné</span>'}</div>
       ${s.secteur ? `<div class="rubrique"><strong>Secteur ou métier</strong><span>${esc(s.secteur)}</span></div>` : ''}
       <div class="rubrique"><strong>Rattachement régional</strong><span>${esc(RATTACHEMENTS[s.rattachement] || 'Non renseigné')}</span></div>
@@ -174,6 +225,40 @@ export function vueSuivi(ref, params = {}) {
     ? '<span class="sv-confirmer"><span>Le contact et tout son journal seront effacés.</span><button type="button" class="bouton bouton-danger bouton-petit" data-action="supprimer-oui">Confirmer</button><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="supprimer-non">Garder</button></span>'
     : '<button type="button" class="bouton bouton-danger bouton-petit" data-action="supprimer">Ne plus suivre</button>'}
       </div>`;
+  }
+
+  function htmlEngagements(s) {
+    const l = s.engagements || [];
+    return `<div class="rubrique sv-rubrique-carnet"><strong>Ce qu'il accepte</strong>
+      ${l.length ? `<ul class="sv-puces">${l.map((k) => `<li>${esc(ENGAGEMENT[k] || k)}</li>`).join('')}</ul>` : '<span class="sv-a-renseigner">À renseigner.</span>'}
+      ${s.metiers_concernes ? `<span><b>${s.type_contact === 'logement' ? 'Logements concernés' : 'Métiers concernés'} :</b> ${esc(s.metiers_concernes)}</span>` : ''}
+      ${s.conditions ? `<span><b>Conditions :</b> ${esc(s.conditions)}</span>` : ''}
+      <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="engagements">${l.length || s.metiers_concernes || s.conditions ? 'Modifier' : 'Renseigner'}</button></div>`;
+  }
+
+  function htmlFormEngagements(s) {
+    const choix = s.engagements || [];
+    const propres = ENGAGEMENTS[s.type_contact] || [];
+    // Cases du type du contact, plus celles déjà cochées d'un autre type (pour ne rien perdre si le type a changé).
+    const autres = choix.filter((k) => !propres.some(([c]) => c === k)).map((k) => [k, ENGAGEMENT[k] || k]);
+    const logement = s.type_contact === 'logement';
+    return `
+      ${hautPanneau('<span class="sur-titre">Carnet des partenaires</span>')}
+      ${etat.message ? `<p class="message-ok">${esc(etat.message)}</p>` : ''}
+      ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
+      <div><h2 tabindex="-1">${esc(s.nom)}</h2><span class="sous-titre">Ce qu'il accepte concrètement</span></div>
+      <form class="form-fiche sv-form" data-action="enregistrer-engagements" novalidate>
+        <fieldset class="sv-apres"><legend>Accepte de…</legend>
+          ${[...propres, ...autres].map(([k, lib]) => `<label class="case"><input type="checkbox" name="engagements" value="${k}"${choix.includes(k) ? ' checked' : ''}>${esc(lib)}</label>`).join('')}
+        </fieldset>
+        <label class="sv-champ">${logement ? 'Types de logement concernés' : 'Métiers concernés'}<input name="metiers_concernes" maxlength="300" value="${esc(s.metiers_concernes || '')}" placeholder="${logement ? 'Ex. : T1-T2 à Narbonne' : 'Ex. : maçon, agent d\'entretien'}"></label>
+        <label class="sv-champ">Conditions<textarea name="conditions" maxlength="500" placeholder="${logement ? 'Ex. : garant demandé, ressources minimales' : 'Ex. : niveau de français A2, permis B, horaires décalés'}">${esc(s.conditions || '')}</textarea></label>
+        <p class="petite-note">${esc(RAPPEL)}</p>
+        <div class="sv-actions">
+          <button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>${etat.occupe ? 'Enregistrement…' : 'Enregistrer'}</button>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="annuler-sous">Annuler</button>
+        </div>
+      </form>`;
   }
 
   function htmlJournal() {
@@ -290,7 +375,7 @@ export function vueSuivi(ref, params = {}) {
       // Adresse de la page : garde le contact ouvert (lien direct depuis la carte), sans recharger la page.
       function adresse() {
         const p = etat.panneau;
-        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : '#/prospection';
+        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : '#/prospection';
         if (location.hash !== h) history.replaceState(null, '', h);
       }
       function majListe() {
@@ -342,6 +427,13 @@ export function vueSuivi(ref, params = {}) {
         if (etat.fiche?.id === s.id) etat.fiche = s;
       }
       const lire = (f) => Object.fromEntries(new FormData(f).entries());
+      // Contact devenu partenaire sans rien de noté dans le carnet : on propose tout de suite de le renseigner.
+      function nouveauPartenaire(s) {
+        if (s.statut === 'partenaire' && !(s.engagements || []).length && !s.metiers_concernes && !s.conditions) {
+          etat.sousMode = 'engagements';
+          etat.message = 'Contact passé en « Partenaire » : notez ce qu\'il accepte concrètement (vous pourrez le faire plus tard).';
+        }
+      }
 
       // Contrôles du formulaire de contact ; renvoie un message d'erreur ou ''.
       function controler(v) {
@@ -352,7 +444,7 @@ export function vueSuivi(ref, params = {}) {
 
       async function envoyer(f) {
         const action = f.dataset.action;
-        if (action === 'filtrer') return;
+        if (action === 'filtrer' || action === 'filtrer-carnet') return;
         if (etat.occupe) return;
         const v = lire(f);
         etat.erreurPanneau = ''; etat.message = '';
@@ -379,11 +471,20 @@ export function vueSuivi(ref, params = {}) {
             majPanneau(); majListe();
             return;
           }
+          if (action === 'enregistrer-engagements') {
+            etat.occupe = true; majPanneau();
+            const s = await modifierSuivi(etat.fiche.id, { engagements: new FormData(f).getAll('engagements'), metiers_concernes: v.metiers_concernes, conditions: v.conditions });
+            remplacer(s);
+            Object.assign(etat, { occupe: false, sousMode: '', message: 'Carnet mis à jour.' });
+            majPanneau(); majListe();
+            return;
+          }
           if (action === 'etape') {
             etat.occupe = true;
             const s = await modifierSuivi(etat.fiche.id, { statut: v.statut, prochaine_relance: v.prochaine_relance || null, action_prevue: v.action_prevue });
             remplacer(s);
             Object.assign(etat, { occupe: false, message: 'Étape enregistrée.' });
+            nouveauPartenaire(s);
             majPanneau(); majListe();
             return;
           }
@@ -397,6 +498,7 @@ export function vueSuivi(ref, params = {}) {
             etat.echanges = await listerEchanges(id);
             if (!etat.derniers.get(id) || etat.derniers.get(id) < v.date_echange) etat.derniers.set(id, v.date_echange);
             Object.assign(etat, { occupe: false, sousMode: '', message: 'Échange noté.' });
+            nouveauPartenaire(s);
             majPanneau(); majListe();
             return;
           }
@@ -421,6 +523,8 @@ export function vueSuivi(ref, params = {}) {
       const surClic = async (e) => {
         const o = e.target.closest('[data-ouvrir]');
         if (o) return ouvrirFiche(o.dataset.ouvrir);
+        const og = e.target.closest('[data-onglet]');
+        if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); return; }
         const a = e.target.closest('[data-action]');
         if (!a || a.tagName === 'FORM') return;
         const action = a.dataset.action;
@@ -429,6 +533,7 @@ export function vueSuivi(ref, params = {}) {
         if (action === 'delais-defaut') { enregistrerDelais({}); etat.message = 'Délais d\'origine rétablis.'; return majPanneau(); }
         if (action === 'fermer') return fermer();
         if (action === 'noter') { Object.assign(etat, { sousMode: 'echange', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('.sv-form-echange input[name="objet"]')?.focus(); return; }
+        if (action === 'engagements') { Object.assign(etat, { sousMode: 'engagements', message: '', erreurPanneau: '' }); majPanneau(); return; }
         if (action === 'modifier') { Object.assign(etat, { sousMode: 'modifier', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('input[name="nom"]')?.focus(); return; }
         if (action === 'annuler-sous') { Object.assign(etat, { sousMode: '', erreurPanneau: '' }); return majPanneau(); }
         if (action === 'supprimer') { etat.confirmer = 'suivi'; return majPanneau(); }
@@ -461,6 +566,7 @@ export function vueSuivi(ref, params = {}) {
         const f = c.form;
         if (!f) return;
         if (f.dataset.action === 'filtrer') { etat.filtre[c.name] = c.value; return majListe(); }
+        if (f.dataset.action === 'filtrer-carnet') { etat.carnet[c.name] = c.value; return majListe(); }
         // Statut choisi : la prochaine relance et l'action sont proposées selon le délai réglé.
         if (c.name === 'statut' && (c.hasAttribute('data-proposer') || f.dataset.action === 'etape')) {
           const p = proposition(c.value);
@@ -471,6 +577,7 @@ export function vueSuivi(ref, params = {}) {
       const surSaisie = (e) => {
         const c = e.target;
         if (c.form?.dataset.action === 'filtrer' && c.name === 'texte') { etat.filtre.texte = c.value; majListe(); }
+        if (c.form?.dataset.action === 'filtrer-carnet' && c.name === 'texte') { etat.carnet.texte = c.value; majListe(); }
       };
       const surEnvoi = (e) => { e.preventDefault(); envoyer(e.target); };
       const surTouche = (e) => { if (e.key === 'Escape' && etat.panneau) fermer(); };

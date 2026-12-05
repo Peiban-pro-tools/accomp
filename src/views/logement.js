@@ -4,6 +4,7 @@ import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import { creerCarte, sansAccueil } from '../lib/carte.js';
 import { chargerLogement } from '../lib/db.js';
+import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { lienTheme, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
@@ -362,6 +363,7 @@ export function vueLogement(ref, params = {}) {
   return {
     html,
     monter(racine) {
+      const partenaires = couchePartenaires(ref);
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
@@ -391,6 +393,7 @@ export function vueLogement(ref, params = {}) {
           surCommune: (code) => ouvrir({ commune: code, selection: null, liste: null })
         }
       });
+      partenaires.attacher(carte); // pastilles des partenaires du suivi de prospection
 
       function ouvrir(changements) {
         if (trajet && (changements.commune || changements.selection || changements.liste)) trajet.fermer();
@@ -486,6 +489,7 @@ export function vueLogement(ref, params = {}) {
         racine.removeEventListener('click', surClic);
         trajet.detruire();
         plein.detruire();
+        partenaires.detruire();
         carte.detruire();
       };
     }

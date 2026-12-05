@@ -5,6 +5,7 @@ import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE, centreCommune } from '../lib/carte.js';
 import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
+import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone } from '../lib/trajet.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
@@ -285,6 +286,7 @@ export function vueProspection(ref, params = {}) {
   return {
     html,
     monter(racine) {
+      const partenaires = couchePartenaires(ref);
       const cadre = racine.querySelector('#cadre-carte');
       const fiche = racine.querySelector('#fiche');
       const filtres = racine.querySelector('.filtres');
@@ -343,6 +345,7 @@ export function vueProspection(ref, params = {}) {
           surSansAccueil: () => {},
           surFond: () => { if (etat.selection || etat.liste) ouvrir({ selection: null, liste: null }); }
         });
+        partenaires.attacher(carte); // pastilles des partenaires du suivi de prospection
         carte.zoomer(etat.bassin, false);
       }
 
@@ -575,6 +578,7 @@ export function vueProspection(ref, params = {}) {
         racine.removeEventListener('submit', surEnvoi);
         trajet.detruire();
         plein.detruire();
+        partenaires.detruire();
         carte.detruire();
       };
     }
