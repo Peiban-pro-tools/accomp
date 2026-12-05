@@ -175,6 +175,32 @@
 .sv-objectifs summary { cursor: pointer; font-family: var(--titre); font-size: 16px; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
 .sv-aboutissements .case { min-height: 36px; }
 
+/* Guide de prospection */
+.sg-parcours { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.sg-pas { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 999px; border: 1.5px solid var(--bordure-champ); background: #FFFFFF; font-size: 14px; font-weight: 600; color: var(--texte); }
+.sg-pas:not(:has(.sg-pas-num)) { padding-left: 14px; }
+.sg-pas-num { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 15%, #FFFFFF); color: var(--c); font-weight: 800; }
+.sg-pas:hover { border-color: var(--c); }
+.sg-actif { background: var(--c); border-color: var(--c); color: #FFFFFF; }
+.sg-actif .sg-pas-num { background: #FFFFFF; }
+.sg-contenu { display: flex; flex-direction: column; gap: 14px; max-width: 820px; }
+.sg-tete { display: flex; align-items: center; gap: 14px; }
+.sg-tete h3 { font-size: 24px; }
+.sg-tete .sur-titre { color: var(--c); }
+.sg-numero { flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--c); color: #FFFFFF; font-family: var(--titre); font-size: 26px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.sg-objectif { margin: 0; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--c) 10%, #FFFFFF); border-left: 4px solid var(--c); font-size: 15px; }
+.sg-bloc h4 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
+.sg-bloc p { margin: 0 0 6px; line-height: 1.55; }
+.sg-bloc ul, .sg-bloc ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.55; }
+.sg-encadre { background: #FBF3E6; border-radius: 14px; padding: 14px 16px; }
+.sg-encadre h4 { color: #7A4E12; }
+.sg-variantes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.sg-variante { border-radius: 14px; padding: 12px 14px; }
+.sg-variante-0 { background: #F3EFF9; } .sg-variante-0 h4 { color: #53397F; }
+.sg-variante-1 { background: #E8F3F0; } .sg-variante-1 h4 { color: #1F5E54; }
+.sg-variante h4::before { content: 'Variante · '; font-weight: 500; }
+.sg-nav { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--bordure); padding-top: 12px; }
+
 /* Ordinateur moyen : la liste passe en colonnes plus étroites */
 @media (max-width: 1180px) {
   .sv-ligne { grid-template-columns: minmax(0, 1fr) auto; }

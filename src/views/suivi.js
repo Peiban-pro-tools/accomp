@@ -4,6 +4,7 @@
 import './suivi.css';
 import { icon } from '../lib/icons.js';
 import { htmlBilan, exporterBilan, exporterJournal } from './suivi-bilan.js';
+import { htmlGuide } from './suivi-guide.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import {
   STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, COULEURS_TYPE, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, ABOUTISSEMENTS, ABOUTISSEMENT, lireDelais, enregistrerDelais,
@@ -63,7 +64,7 @@ export function vueSuivi(ref, params = {}) {
   const etat = {
     suivis: null, derniers: new Map(), erreur: '', message: '',
     filtre: { texte: '', type: '', statut: '', bassin: '', rattachement: '' },
-    onglet: params.carnet ? 'carnet' : params.bilan ? 'bilan' : 'suivi', carnet: { texte: '', type: '', engagement: '' },
+    onglet: params.carnet ? 'carnet' : params.bilan ? 'bilan' : params.guide ? 'guide' : 'suivi', guide: 'reperes', carnet: { texte: '', type: '', engagement: '' },
     bilan: { periode: 'mois', du: '', au: '', echanges: null, objectifs: null, erreur: '', messageObjectifs: '', ouvrirObjectifs: false },
     // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' }
     panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : null,
@@ -165,9 +166,10 @@ export function vueSuivi(ref, params = {}) {
   function onglets() {
     const n = (etat.suivis || []).filter((s) => s.statut === 'partenaire').length;
     const b = (code, libelle) => `<button type="button" role="tab" class="sv-onglet" data-onglet="${code}" aria-selected="${etat.onglet === code}">${libelle}</button>`;
-    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', 'Mon suivi')}${b('carnet', `Carnet<span class="sv-long"> des partenaires</span>${n ? ` (${nombre(n)})` : ''}`)}${b('bilan', 'Bilan')}</div>`;
+    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', 'Mon suivi')}${b('carnet', `Carnet<span class="sv-long"> des partenaires</span>${n ? ` (${nombre(n)})` : ''}`)}${b('bilan', 'Bilan')}${b('guide', 'Guide')}</div>`;
   }
   function htmlListe() {
+    if (etat.onglet === 'guide') return `${onglets()}${htmlGuide(etat.guide)}`;
     if (etat.onglet === 'bilan') return `${onglets()}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : htmlBilan(etat.suivis, etat.bilan, idx, bassins)}`;
     return `${onglets()}${etat.onglet === 'carnet' ? htmlCarnet() : htmlSuivi()}`;
   }
@@ -411,7 +413,7 @@ export function vueSuivi(ref, params = {}) {
       // Adresse de la page : garde le contact ouvert (lien direct depuis la carte), sans recharger la page.
       function adresse() {
         const p = etat.panneau;
-        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : etat.onglet === 'bilan' ? '#/prospection?bilan=1' : '#/prospection';
+        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : etat.onglet === 'bilan' ? '#/prospection?bilan=1' : etat.onglet === 'guide' ? '#/prospection?guide=1' : '#/prospection';
         if (location.hash !== h) history.replaceState(null, '', h);
       }
       function majListe() {
@@ -584,6 +586,15 @@ export function vueSuivi(ref, params = {}) {
       const surClic = async (e) => {
         const o = e.target.closest('[data-ouvrir]');
         if (o) return ouvrirFiche(o.dataset.ouvrir);
+        const gd = e.target.closest('[data-guide]');
+        if (gd) {
+          const v = gd.dataset.guide;
+          etat.guide = /^\d+$/.test(v) ? Number(v) : v;
+          majListe();
+          zListe.querySelector('.sg-contenu h3')?.scrollIntoView({ block: 'nearest' });
+          zListe.querySelector('.sg-actif')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+          return;
+        }
         const og = e.target.closest('[data-onglet]');
         if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); if (etat.onglet === 'bilan') chargerBilan(); return; }
         const a = e.target.closest('[data-action]');
