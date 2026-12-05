@@ -6,7 +6,7 @@ import { creerCarte, sansAccueil } from '../lib/carte.js';
 import { chargerLogement } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { ligneThemes, lienTheme } from '../lib/themes.js';
-import { installerTrajet } from '../lib/trajet.js';
+import { installerOutilsCarte } from '../lib/outils-carte.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -452,7 +452,7 @@ export function vueLogement(ref, params = {}) {
       racine.addEventListener('click', surClic);
       carte.zoomer(etat.bassin, false);
       // Temps de trajet : loyer T1-T2 et tension de chaque commune ; loyer médian de la zone.
-      trajet = installerTrajet({
+      trajet = installerOutilsCarte({
         cadre, carte: () => carte, ref,
         infoCommune: (code) => {
           if (!D()) return '';

@@ -6,7 +6,8 @@ import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE } from '../lib/carte.js';
 import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES } from '../lib/db.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
-import { installerTrajet, dansZone } from '../lib/trajet.js';
+import { dansZone } from '../lib/trajet.js';
+import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { ligneThemes, lienTheme, estSiae } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -502,7 +503,7 @@ export function vueProspection(ref, params = {}) {
       construireCarte();
       // Temps de trajet : entreprises (effectif connu) par commune, structures d'insertion et bassins BMO de la zone.
       let entreprisesZone = new Map();
-      trajet = installerTrajet({
+      trajet = installerOutilsCarte({
         cadre, carte: () => carte, ref,
         infoCommune: (code) => (entreprisesZone.has(code) ? `${nombre(entreprisesZone.get(code))} entr.` : ''),
         resume: async (zone, communes) => {

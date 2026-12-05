@@ -6,6 +6,7 @@ import polygonClipping from 'polygon-clipping';
 import { icon, TYPES } from './icons.js';
 import { esc, nombre, index } from './outils.js';
 import { centreCommune } from './apercu.js';
+import { barreOutils, dessertesParCommune } from './transports.js';
 
 const SERVICE = 'https://data.geopf.fr/navigation/isochrone';
 const GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
@@ -123,15 +124,15 @@ async function chercherAdresse(texte) {
 // Installe le bouton « Temps de trajet » sur la carte et son panneau.
 // options : { cadre, carte (fonction qui renvoie la carte courante : elle peut être reconstruite), ref, infoCommune(code) → texte court, resume(zone, communes) → html ou Promise,
 //             surCommune(code) (facultatif), avantOuverture() (facultatif) }
-export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune = () => '', resume = null, surCommune = null }) {
+export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune = () => '', resume = null, surCommune = null, surOuverture = () => {} }) {
   const idx = index(ref);
   const zoneCarte = cadre.parentElement;
   const bouton = document.createElement('button');
   bouton.type = 'button';
-  bouton.className = 'bouton-trajet';
+  bouton.className = 'bouton-outil bouton-trajet';
   bouton.setAttribute('aria-pressed', 'false');
-  bouton.innerHTML = `${icon('horloge', 18)}<span>Temps de trajet</span>`;
-  cadre.appendChild(bouton);
+  bouton.innerHTML = `${icon('horloge', 18)}<span class="libelle-long">Temps de trajet</span><span class="libelle-court">Trajet</span>`;
+  barreOutils(cadre).prepend(bouton);
 
   const panneau = document.createElement('aside');
   panneau.className = 'fiche panneau-trajet';
@@ -140,6 +141,8 @@ export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune =
   panneau.hidden = true;
   zoneCarte.appendChild(panneau);
 
+  let dessertes = null;
+  dessertesParCommune().then((d) => { dessertes = d; if (!detruit && etat.communes) maj(); }).catch(() => {});
   const etat = { ouvert: false, changerLieu: false, choixPoint: false, adresses: null, calcul: false, erreur: '', communes: null, resumeHtml: '', jeton: 0 };
   let detruit = false;
 
@@ -154,7 +157,11 @@ export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune =
     if (!memoire.zone || !etat.communes) return '';
     const m = memoire.minutes;
     const liste = etat.communes;
-    const ligne = (c) => `<li><button type="button" class="lien-commune" data-trajet-commune="${esc(c.code)}">${esc(idx.nomCommune.get(c.code) || c.code)}</button><span class="nb">${esc(infoCommune(c.code) || '')}</span></li>`;
+    const tc = (code) => {
+      const d = dessertes?.get(code);
+      return d ? `<span class="dessertes">${[...d].map((t) => `<span class="etiquette-tc">${esc(t)}</span>`).join('')}</span>` : '';
+    };
+    const ligne = (c) => `<li><span class="commune-trajet"><button type="button" class="lien-commune" data-trajet-commune="${esc(c.code)}">${esc(idx.nomCommune.get(c.code) || c.code)}</button>${tc(c.code)}</span><span class="nb">${esc(infoCommune(c.code) || '')}</span></li>`;
     const groupes = memoire.zone.interieure
       ? [[`Moins de ${duree(m / 2)}`, liste.filter((c) => c.proche)], [`De ${duree(m / 2)} à ${duree(m)}`, liste.filter((c) => !c.proche)]]
       : [[`Moins de ${duree(m)}`, liste]];
@@ -175,7 +182,7 @@ export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune =
       ${types.length ? `<ul class="types-zone">${types.map((t) => `<li><span class="rond" style="background:${TYPES[t].color}"></span>${esc(TYPES[t].label)} : ${nombre(parType.get(t))}</li>`).join('')}</ul>` : ''}
       ${etat.resumeHtml || ''}
       ${groupes.filter(([, l]) => l.length).map(([titre, l]) => `<div class="rubrique"><strong class="sur-titre">${titre}</strong><ol class="metiers">${l.map(ligne).join('')}</ol></div>`).join('') || '<p class="petite-note">Aucune commune dont le centre est dans la zone.</p>'}
-      <p class="petite-note">Une commune compte si son centre est dans la zone ; les structures comptent selon leur position exacte. Communes classées de la plus proche à la plus éloignée, à vol d'oiseau.</p>
+      <p class="petite-note">Une commune compte si son centre est dans la zone ; les structures comptent selon leur position exacte. Étiquettes : gare, car liO, bus urbain ou aire de covoiturage dans la commune. Communes classées de la plus proche à la plus éloignée, à vol d'oiseau.</p>
       <button type="button" class="bouton bouton-secondaire" data-trajet="effacer">Effacer la zone</button>
       </div>`;
   }
@@ -285,6 +292,7 @@ export function installerTrajet({ cadre, carte: obtenirCarte, ref, infoCommune =
   const surBouton = () => {
     if (etat.choixPoint) { etat.choixPoint = false; return maj(); }
     etat.ouvert = !etat.ouvert;
+    if (etat.ouvert) surOuverture();
     maj();
     if (etat.ouvert && memoire.zone) {
       const mobile = window.matchMedia('(max-width: 760px)').matches;

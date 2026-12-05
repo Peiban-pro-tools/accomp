@@ -17,6 +17,7 @@ Ce dépôt ne contient que du code et des données publiques. Aucune clé secrè
 - Les bassins sont dessinés à partir des contours officiels des communes ; leur couleur s'efface quand on zoome. Un groupe de fiches au même endroit s'ouvre en liste dans le panneau.
 - `src/lib/apercu.js` garde l'ancienne carte dessinée (mini-carte de l'accueil, sans fond).
 - Temps de trajet (`src/lib/trajet.js`, bouton sur la carte dans les trois thèmes) : zone atteignable depuis un lieu (ou pour y arriver) en 15, 20, 30 ou 45 min, par le service d'isochrones de l'IGN (`https://data.geopf.fr/navigation/isochrone`, ressource `bdtopo-valhalla`, sans clé, 5 requêtes par seconde au plus). Voiture : temps hors trafic. Scooter 50 cm³ (estimation) : partie commune de la zone « voiture sans autoroute » et de la zone « 45 km/h × durée par la route ». Vélo (estimation) : 15 km/h sur le réseau piéton, sans relief. À pied : profil piéton de l'IGN. Pour 30 et 45 min, bande « moins de la moitié du temps ». Une commune compte si son centre est dans la zone ; les structures selon leur position exacte. Lieu : clic sur la carte, commune (liste locale) ou adresse (géocodage IGN, avec un rappel de ne pas taper l'adresse d'une personne). Rien n'est enregistré : la zone reste en mémoire tant que la page est ouverte.
+- Transports (`src/lib/transports.js`, bouton « Transports » sur la carte) : gares SNCF, arrêts des cars liO et des bus urbains (Citibus, RTCA), aires de covoiturage ; sans horaires. Clic sur un arrêt : lignes qui y passent ; clic sur une ligne : tracé en couleur et arrêts dans l'ordre, sens par sens. Données publiques dans `data/transports/transports-aude.json` (chargé au premier clic). Les communes desservies sont signalées dans la liste du Temps de trajet.
 - Une seule carte, trois thèmes (`#/carte?theme=structures|emploi|logement`, voir `src/lib/themes.js`).
 - Thème Logement (`src/views/logement.js`) : communes coloriées selon le loyer privé T1-T2 ou T3 et plus (en euros par mois), la tension du logement social (demandes pour 1 attribution, T1-T2 ou T3 et plus, 19 communes relevées) ou le parc social (logements pour 100 résidences principales) ; bassins en contour seul ; fiche par commune ; leviers (fiches du script 07 et simulateur APL de la CAF). Palette séquentielle du jaune au rouge brique, seuils fixes (à revoir si les loyers bougent beaucoup d'une année à l'autre).
 
@@ -62,6 +63,12 @@ Courriels : depuis le 4 décembre 2026, la base garde aussi les adresses nominat
 1. Télécharger les 4 fichiers de la carte des loyers sur data.gouv.fr (« Carte des loyers – Indicateurs de loyers d'annonce par commune »). Ils ont des noms en code : pour les reconnaître, compter les valeurs distinctes de `id_zone` et les comparer au nombre de mailles indiqué dans le guide d'utilisation.
 2. `python3 scripts/gen_08_loyers_prives.py --appartement A.json --t1t2 B.json --t3plus C.json --maison D.json` (adapter l'année et les surfaces de référence en tête du script si le guide les change).
 3. `python3 scripts/gen_08_loyers_prives.py supabase/08_loyers_prives.sql`, puis coller le script dans l'éditeur SQL de Supabase.
+
+### Mettre à jour les transports (une fois par an, à la rentrée de septembre)
+
+1. Télécharger et dézipper les fichiers GTFS de liO, Citibus et RTCA (pages transport.data.gouv.fr indiquées en tête de `scripts/gen_transports.py`), les gares de l'Aude (API SNCF) et les aires de covoiturage de l'Aude (Région Occitanie).
+2. `python3 scripts/gen_transports.py --lio DOSSIER_LIO --citibus DOSSIER_CITIBUS --rtca DOSSIER_RTCA --gares gares.json --covoiturage covoiturage.geojson`
+3. Licences : liO et gares SNCF sous ODbL (base dérivée publiée sous la même licence, sources citées dans le fichier et dans le site) ; Citibus, RTCA et covoiturage sous Licence Ouverte 2.0.
 
 ### Mettre à jour les structures
 

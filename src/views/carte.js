@@ -5,7 +5,7 @@ import { creerCarte, sansAccueil, centreCommune } from '../lib/carte.js';
 import { modifierStructure, retirerStructure, retablirStructure, geocoder } from '../lib/db.js';
 import { COUVERTURE } from '../lib/couverture.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
-import { installerTrajet } from '../lib/trajet.js';
+import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { ligneThemes, ETIQUETTES, lienTheme } from '../lib/themes.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -421,7 +421,7 @@ export function vueCarte(ref, params = {}) {
       racine.addEventListener('submit', surEnvoi);
       construireCarte();
       // Temps de trajet : nombre de structures en service dans chaque commune de la zone.
-      trajet = installerTrajet({
+      trajet = installerOutilsCarte({
         cadre, carte: () => carte, ref,
         infoCommune: (code) => {
           const n = ref.structures.filter((x) => x.commune_insee === code && !x.fermee).length;

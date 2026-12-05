@@ -2,7 +2,7 @@
 // officiels des communes (IGN – ADMIN EXPRESS) et pastilles des structures regroupées quand elles sont proches.
 import L from './leaflet-global.js';
 import 'leaflet.markercluster';
-import { ICON_PATHS, TYPES } from './icons.js';
+import { ICON_PATHS, TYPES, icon } from './icons.js';
 import { contoursBassins, centreCommune, sansAccueil, SOURCE_CARTE, frontieresDepartements, communesGeo } from './apercu.js';
 
 export { centreCommune, sansAccueil };
@@ -324,6 +324,81 @@ export function creerCarte(conteneur, options) {
     carte.fitBounds(L.geoJSON(f).getBounds(), { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 13, animate: true, duration: 0.3 });
   }
 
+  // ---------------------------------------------------------------- Transports (gares, arrêts, aires de covoiturage, lignes)
+  // Volet sous la zone du temps de trajet ; arrêts affichés selon le zoom pour ne pas noyer la carte.
+  carte.createPane('transports').style.zIndex = 610;
+  carte.createPane('ligneTC').style.zIndex = 605;
+  const coucheTC = { gare: L.layerGroup(), lio: L.layerGroup(), urbain: L.layerGroup(), covoit: L.layerGroup() };
+  let coucheLigne = null;
+  let tcVisibles = null;
+  const ZOOM_TC = { gare: 0, covoit: 0, lio: 9.5, urbain: 12 };
+  function iconeTC(type, choisi) {
+    const nom = type === 'gare' ? 'train' : 'voiture';
+    return L.divIcon({
+      className: '', iconSize: [26, 26], iconAnchor: [13, 13],
+      html: `<span class="pastille-tc pastille-${type}${choisi ? ' choisie' : ''}">${icon(nom, 15)}</span>`
+    });
+  }
+  function majVisibiliteTC() {
+    const z = carte.getZoom();
+    for (const [k, g] of Object.entries(coucheTC)) {
+      const voir = tcVisibles && tcVisibles.has(k) && z >= ZOOM_TC[k];
+      if (voir && !carte.hasLayer(g)) g.addTo(carte);
+      if (!voir && carte.hasLayer(g)) g.remove();
+    }
+  }
+  carte.on('zoomend', majVisibiliteTC);
+  // donnees : { arrets, gares, covoiturage } ; actions : { surArret(id), surGare(i), surAire(i) } ; types : Set des couches visibles.
+  function afficherTransports(donnees, actions, types) {
+    for (const g of Object.values(coucheTC)) g.clearLayers();
+    const opts = { pane: 'transports', bubblingMouseEvents: false };
+    for (const [id, a] of Object.entries(donnees.arrets)) {
+      if (!a.commune) continue; // arrêts hors de l'Aude : seulement avec leur ligne
+      const urbain = a.r !== 'lio';
+      const m = L.circleMarker([a.lat, a.lng], {
+        ...opts, radius: urbain ? 4 : 5.5, color: urbain ? '#1E2420' : '#FFFFFF', weight: urbain ? 1.5 : 2,
+        fillColor: urbain ? '#FFFFFF' : '#1E2420', fillOpacity: 1
+      });
+      m.bindTooltip(a.nom, { direction: 'top', className: 'bulle-bassin' });
+      m.on('click', () => actions.surArret(id));
+      m.addTo(urbain ? coucheTC.urbain : coucheTC.lio);
+    }
+    donnees.gares.forEach((g, i) => {
+      L.marker([g.lat, g.lng], { ...opts, icon: iconeTC('gare') }).bindTooltip(`Gare de ${g.nom}`, { direction: 'top', className: 'bulle-bassin' })
+        .on('click', () => actions.surGare(i)).addTo(coucheTC.gare);
+    });
+    donnees.covoiturage.forEach((c, i) => {
+      L.marker([c.lat, c.lng], { ...opts, icon: iconeTC('covoit') }).bindTooltip(c.nom, { direction: 'top', className: 'bulle-bassin' })
+        .on('click', () => actions.surAire(i)).addTo(coucheTC.covoit);
+    });
+    tcVisibles = types;
+    majVisibiliteTC();
+  }
+  function typesTransports(types) { tcVisibles = types; majVisibiliteTC(); }
+  function effacerLigne() { if (coucheLigne) { coucheLigne.remove(); coucheLigne = null; } }
+  // Ligne choisie : tracé à la couleur du réseau (avec un liseré blanc), tous ses arrêts, cadrage.
+  function afficherLigne(ligne, arrets, surArret) {
+    effacerLigne();
+    coucheLigne = L.layerGroup();
+    for (const t of ligne.traces) {
+      L.polyline(t, { pane: 'ligneTC', color: '#FFFFFF', weight: 9, opacity: 0.9, interactive: false }).addTo(coucheLigne);
+      L.polyline(t, { pane: 'ligneTC', color: ligne.col, weight: 5, opacity: 1, interactive: false }).addTo(coucheLigne);
+    }
+    const ids = [...new Set(ligne.sens.flat())];
+    for (const id of ids) {
+      const a = arrets[id];
+      if (!a) continue;
+      L.circleMarker([a.lat, a.lng], { pane: 'transports', radius: 5.5, color: ligne.col, weight: 3, fillColor: '#FFFFFF', fillOpacity: 1, bubblingMouseEvents: false })
+        .bindTooltip(a.nom, { direction: 'top', className: 'bulle-bassin' }).on('click', () => surArret(id)).addTo(coucheLigne);
+    }
+    coucheLigne.addTo(carte);
+    const b = L.latLngBounds(ligne.traces.flat());
+    const m = marges();
+    if (b.isValid()) carte.fitBounds(b, { paddingTopLeft: [m.gauche, m.haut], paddingBottomRight: [m.droite, m.bas], maxZoom: 14, animate: true, duration: 0.3 });
+  }
+  function centrerSur(lat, lng, zoom = 15) { carte.setView([lat, lng], Math.max(carte.getZoom(), zoom), { animate: true }); }
+  function effacerTransports() { tcVisibles = null; majVisibiliteTC(); effacerLigne(); }
+
   function cadrerEntreprises() {
     if (!marqueursEntreprises.size) return;
     const b = L.latLngBounds([...marqueursEntreprises.values()].map((m) => m.getLatLng()));
@@ -338,6 +413,7 @@ export function creerCarte(conteneur, options) {
   return {
     zoomer, filtrer, montrer, entreprises, cadrerEntreprises, marquerRenseignee, colorierCommunes, choisirCommune,
     afficherZone, effacerZone, cadrerZone, pointDepuisEvenement, cadrerCommune,
+    afficherTransports, typesTransports, afficherLigne, effacerLigne, centrerSur, effacerTransports,
     detruire: () => { obs.disconnect(); carte.remove(); div.remove(); }
   };
 }

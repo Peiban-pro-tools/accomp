@@ -406,10 +406,13 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 }
 
 /* ---------- Temps de trajet ---------- */
-.bouton-trajet { position: absolute; left: 16px; top: 16px; z-index: 1000; height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; border: 1px solid var(--bordure-champ); background: #FFFFFF; color: var(--texte); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(30, 36, 32, .12); }
-.bouton-trajet:hover { color: var(--accent); border-color: var(--accent); }
-.bouton-trajet[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
-.zone-carte.trajet-ouvert > .fiche:not(.panneau-trajet) { display: none; }
+.outils-carte { position: absolute; left: 16px; top: 16px; z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap; }
+.libelle-court { display: none; }
+.bouton-outil { height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; border: 1px solid var(--bordure-champ); background: #FFFFFF; color: var(--texte); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(30, 36, 32, .12); }
+.bouton-outil:hover { color: var(--accent); border-color: var(--accent); }
+.bouton-outil[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.zone-carte.trajet-ouvert > .fiche:not(.panneau-trajet), .zone-carte.transports-ouvert > .fiche:not(.panneau-transports) { display: none; }
+.panneau-transports[hidden] { display: none !important; }
 .panneau-trajet[hidden] { display: none !important; }
 .cadre-carte.choix-point, .cadre-carte.choix-point .leaflet-interactive { cursor: crosshair !important; }
 .panneau-trajet h2 { font-size: 20px; }
@@ -435,8 +438,41 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .types-zone li { display: flex; align-items: center; gap: 6px; }
 .types-zone .rond { width: 12px; height: 12px; border-radius: 50%; }
 @media (max-width: 760px) {
-  .page-carte .bouton-trajet { left: auto; top: auto; right: 68px; bottom: 16px; }
-  .page-carte .zone-carte.trajet-ouvert .bouton-trajet { display: none; }
-  .page-carte .panneau-trajet { max-height: 52%; }
+  .page-carte .outils-carte { left: auto; top: auto; right: 68px; bottom: 16px; flex-wrap: nowrap; }
+  .page-carte .libelle-long { display: none; }
+  .page-carte .libelle-court { display: inline; }
+  .page-carte .zone-carte.trajet-ouvert .outils-carte, .page-carte .zone-carte.transports-ouvert .outils-carte { display: none; }
+  .page-carte .panneau-trajet, .page-carte .panneau-transports { max-height: 52%; }
   .page-carte .panneau-trajet h2 { font-size: 18px; }
 }
+
+/* ---------- Transports ---------- */
+.pastille-tc { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #FFFFFF; border: 2px solid #FFFFFF; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.pastille-gare { background: #1E2420; }
+.pastille-covoit { background: #5B6B8C; border-radius: 50%; }
+.cases-tc { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.cases-tc label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.cases-tc input { width: 18px; height: 18px; accent-color: var(--accent); }
+.cases-tc small { color: var(--texte-2); }
+.symbole { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: #FFFFFF; flex: none; }
+.symbole-gare { background: #1E2420; border-radius: 5px; }
+.symbole-covoit { background: #5B6B8C; border-radius: 50%; }
+.symbole-lio { width: 12px; height: 12px; margin: 0 3px; border-radius: 50%; background: #1E2420; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3px #C9C7BF; }
+.symbole-urbain { width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: #FFFFFF; border: 2px solid #1E2420; }
+.puce-ligne { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 26px; padding: 0 6px; border-radius: 7px; font-size: 13px; font-weight: 700; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.liste-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bouton-ligne { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--bordure); border-radius: 12px; background: #FFFFFF; font: inherit; font-size: 14px; text-align: left; cursor: pointer; color: var(--texte); }
+.bouton-ligne:hover { border-color: var(--accent); }
+.bouton-ligne small { display: block; font-size: 12px; color: var(--texte-2); }
+.titre-ligne { display: flex; align-items: center; gap: 10px; }
+.titre-ligne h2 { font-size: 19px; }
+.sens-ligne { border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 12px; }
+.sens-ligne summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.sens-ligne summary small { font-weight: 400; color: var(--texte-2); }
+.arrets-ligne { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 4px solid var(--couleur-ligne, var(--accent)); display: flex; flex-direction: column; gap: 4px; }
+.arrets-ligne li { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.arrets-ligne .nb { font-size: 12px; color: var(--texte-2); }
+.panneau-transports a { color: var(--accent); font-weight: 500; }
+.commune-trajet { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.dessertes { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.etiquette-tc { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 999px; background: #EFEDE6; color: var(--texte-2); }

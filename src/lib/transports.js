@@ -1,0 +1,282 @@
+// Couche « Transports » de la carte : gares SNCF, arrêts des cars liO et des bus urbains (Citibus, RTCA),
+// aires de covoiturage. Sans horaires : on montre où passent les lignes et leurs arrêts, avec un lien vers
+// le site du réseau. Données publiques (data/transports/transports-aude.json), chargées au premier clic.
+import { icon } from './icons.js';
+import { esc, nombre, index } from './outils.js';
+
+const SITE_TER = 'https://www.ter.sncf.com/occitanie';
+
+let cache = null;
+export function chargerTransports() {
+  if (!cache) cache = import('../../data/transports/transports-aude.json').then((m) => m.default);
+  return cache;
+}
+
+// Pour le temps de trajet : ce qui dessert chaque commune (gare, car liO, bus urbain, aire de covoiturage).
+let dessertes = null;
+export async function dessertesParCommune() {
+  if (dessertes) return dessertes;
+  const d = await chargerTransports();
+  dessertes = new Map();
+  const ajouter = (c, t) => { if (!c) return; if (!dessertes.has(c)) dessertes.set(c, new Set()); dessertes.get(c).add(t); };
+  for (const g of d.gares) ajouter(g.commune, 'gare');
+  for (const a of Object.values(d.arrets)) ajouter(a.commune, a.r === 'lio' ? 'car liO' : 'bus urbain');
+  for (const c of d.covoiturage) ajouter(c.commune, 'covoiturage');
+  return dessertes;
+}
+
+// Barre d'outils de la carte (Temps de trajet, Transports), partagée.
+export function barreOutils(cadre) {
+  let barre = cadre.querySelector('.outils-carte');
+  if (!barre) {
+    barre = document.createElement('div');
+    barre.className = 'outils-carte';
+    cadre.appendChild(barre);
+  }
+  return barre;
+}
+
+const COUCHES = [
+  ['gare', 'Gares'], ['lio', 'Cars liO'], ['urbain', 'Bus urbains'], ['covoit', 'Aires de covoiturage']
+];
+const memoire = { types: new Set(COUCHES.map(([k]) => k)), visible: false };
+
+// options : { cadre, carte: () => carte, ref, surOuverture() }
+export function installerTransports({ cadre, carte: obtenirCarte, ref, surOuverture = () => {} }) {
+  const idx = index(ref);
+  const zoneCarte = cadre.parentElement;
+  const bouton = document.createElement('button');
+  bouton.type = 'button';
+  bouton.className = 'bouton-outil';
+  bouton.setAttribute('aria-pressed', 'false');
+  bouton.innerHTML = `${icon('bus', 18)}<span>Transports</span>`;
+  barreOutils(cadre).appendChild(bouton);
+
+  const panneau = document.createElement('aside');
+  panneau.className = 'fiche panneau-transports';
+  panneau.setAttribute('aria-live', 'polite');
+  panneau.setAttribute('aria-label', 'Transports');
+  panneau.hidden = true;
+  zoneCarte.appendChild(panneau);
+
+  const etat = { ouvert: false, donnees: null, erreur: '', vue: null }; // vue : { type: 'arret'|'ligne'|'gare'|'aire', id }
+  let detruit = false;
+
+  const reseau = (r) => etat.donnees?.reseaux[r] || { nom: r, site: '' };
+  const puce = (l) => `<span class="puce-ligne" style="background:${esc(l.col)};color:${esc(l.txt)}">${esc(l.c || '?')}</span>`;
+  const ligneBouton = (id) => {
+    const l = etat.donnees.lignes[id];
+    return l ? `<li><button type="button" class="bouton-ligne" data-tc-ligne="${esc(id)}">${puce(l)}<span>${esc(l.n || '')}<small>${esc(reseau(l.r).nom)}</small></span></button></li>` : '';
+  };
+  const lienSite = (r) => (reseau(r).site ? `<a href="${esc(reseau(r).site)}" target="_blank" rel="noopener">Horaires sur le site ${esc(reseau(r).nom)}</a>` : '');
+  // Lignes qui s'arrêtent à moins de 400 m d'un point (pour une gare ou une aire de covoiturage).
+  function lignesProches(lat, lng) {
+    const ids = new Set();
+    for (const a of Object.values(etat.donnees.arrets)) {
+      const dx = (a.lng - lng) * 81000; const dy = (a.lat - lat) * 111000;
+      if (dx * dx + dy * dy < 400 * 400) a.lignes.forEach((l) => ids.add(l));
+    }
+    return [...ids].sort((x, y) => (etat.donnees.lignes[x].c || '').localeCompare(etat.donnees.lignes[y].c || '', 'fr', { numeric: true }));
+  }
+
+  const haut = (titre) => `
+    <span class="poignee" aria-hidden="true"></span>
+    <div class="fiche-haut">${titre}<button type="button" class="bouton-fermer" data-tc="fermer" aria-label="Fermer le panneau Transports">${icon('fermer', 16)}</button></div>`;
+  const retour = '<button type="button" class="lien-changer" data-tc="accueil">Retour aux transports</button>';
+
+  function htmlAccueil() {
+    const d = etat.donnees;
+    const nb = (r) => Object.values(d.arrets).filter((a) => a.commune && (r === 'lio' ? a.r === 'lio' : a.r !== 'lio')).length;
+    const comptes = { gare: d.gares.length, lio: nb('lio'), urbain: nb('urbain'), covoit: d.covoiturage.length };
+    return `
+      ${haut('<span class="sur-titre">Transports</span>')}
+      <h2>Gares, cars, bus et covoiturage</h2>
+      <p class="aide">Cliquez sur un arrêt pour voir les lignes qui y passent, puis sur une ligne pour l'afficher en entier sur la carte.</p>
+      <div class="rubrique"><strong>Afficher</strong>
+        <ul class="cases-tc">${COUCHES.map(([k, l]) => `<li><label><input type="checkbox" data-tc-type="${k}"${memoire.types.has(k) ? ' checked' : ''}> <span class="symbole symbole-${k}">${k === 'gare' ? icon('train', 13) : k === 'covoit' ? icon('voiture', 13) : ''}</span>${l} <small>(${nombre(comptes[k])})</small></label></li>`).join('')}</ul>
+      </div>
+      <p class="petite-note">Les arrêts de cars liO apparaissent en zoomant un peu, ceux des bus urbains en zoomant sur la ville. Pas d'horaires ici : suivez le lien du réseau. Bus urbains : Citibus (Grand Narbonne) et RTCA (Carcassonne Agglo) ; autres villes [à venir].</p>
+      <div class="rubrique"><strong>Sites des réseaux</strong>
+        <span>${['lio', 'citibus', 'rtca'].map((r) => (reseau(r).site ? `<a href="${esc(reseau(r).site)}" target="_blank" rel="noopener">${esc(reseau(r).nom)}</a>` : esc(reseau(r).nom))).join(' · ')} · <a href="${SITE_TER}" target="_blank" rel="noopener">TER Occitanie</a></span>
+      </div>
+      <button type="button" class="bouton bouton-secondaire" data-tc="masquer">Masquer les transports</button>
+      <p class="petite-note">Sources (fichier du ${esc(d.genere.split('-').reverse().join('/'))}) : ${d.sources.map((s) => `<a href="${esc(s.lien)}" target="_blank" rel="noopener">${esc(s.nom)}</a> (${esc(s.licence)})`).join(' ; ')}.</p>`;
+  }
+
+  function htmlArret(id) {
+    const a = etat.donnees.arrets[id];
+    const lignes = [...a.lignes].sort((x, y) => (etat.donnees.lignes[x].c || '').localeCompare(etat.donnees.lignes[y].c || '', 'fr', { numeric: true }));
+    return `
+      ${haut(`<span class="sur-titre">Arrêt · ${esc(reseau(a.r).nom)}</span>`)}
+      <div><h2>${esc(a.nom)}</h2><span class="sous-titre">${esc(idx.nomCommune.get(a.commune) || 'Hors de l\'Aude')}</span></div>
+      <div class="rubrique"><strong>${lignes.length > 1 ? `${nombre(lignes.length)} lignes passent ici` : 'Ligne qui passe ici'}</strong></div>
+      <ul class="liste-lignes">${lignes.map(ligneBouton).join('')}</ul>
+      ${lienSite(a.r)}
+      ${retour}`;
+  }
+
+  function htmlLigne(id) {
+    const l = etat.donnees.lignes[id];
+    const arret = (aid) => {
+      const a = etat.donnees.arrets[aid];
+      return a ? `<li><button type="button" class="lien-commune" data-tc-centrer="${esc(aid)}">${esc(a.nom)}</button>${a.commune ? '' : '<span class="nb">hors Aude</span>'}</li>` : '';
+    };
+    const sens = l.sens.map((s, i) => {
+      const premier = etat.donnees.arrets[s[0]]?.nom; const dernier = etat.donnees.arrets[s[s.length - 1]]?.nom;
+      return `<details class="sens-ligne"${i === 0 ? ' open' : ''}><summary>Vers ${esc(dernier || '?')} <small>(depuis ${esc(premier || '?')}, ${nombre(s.length)} arrêts)</small></summary><ol class="arrets-ligne" style="--couleur-ligne:${esc(l.col)}">${s.map(arret).join('')}</ol></details>`;
+    }).join('');
+    return `
+      ${haut(`<span class="sur-titre">Ligne · ${esc(reseau(l.r).nom)}</span>`)}
+      <div class="titre-ligne">${puce(l)}<h2>${esc(l.n || `Ligne ${l.c}`)}</h2></div>
+      ${sens}
+      <p class="petite-note">Arrêts du trajet le plus courant, dans l'ordre. Certains services font un trajet plus court ou une variante : vérifier sur le site du réseau.</p>
+      ${lienSite(l.r)}
+      <button type="button" class="bouton bouton-secondaire" data-tc="effacer-ligne">Effacer la ligne</button>
+      ${retour}`;
+  }
+
+  function htmlGare(i) {
+    const g = etat.donnees.gares[i];
+    const lignes = lignesProches(g.lat, g.lng);
+    return `
+      ${haut('<span class="sur-titre">Gare SNCF</span>')}
+      <div><h2>${esc(g.nom)}</h2><span class="sous-titre">${esc(idx.nomCommune.get(g.commune) || '')}</span></div>
+      <p class="petite-note">Gare de voyageurs : vérifier sur le site TER si elle est desservie par train ou par car.</p>
+      <a href="${SITE_TER}" target="_blank" rel="noopener">Horaires sur le site TER Occitanie</a>
+      ${lignes.length ? `<div class="rubrique"><strong>Lignes de car et de bus à moins de 400 m</strong></div><ul class="liste-lignes">${lignes.map(ligneBouton).join('')}</ul>` : '<p class="petite-note">Aucun arrêt de car ou de bus repéré à moins de 400 m.</p>'}
+      ${retour}`;
+  }
+
+  function htmlAire(i) {
+    const c = etat.donnees.covoiturage[i];
+    const lignes = lignesProches(c.lat, c.lng);
+    return `
+      ${haut('<span class="sur-titre">Aire de covoiturage</span>')}
+      <div><h2>${esc(c.nom)}</h2><span class="sous-titre">${esc(idx.nomCommune.get(c.commune) || '')}</span></div>
+      <div class="chiffres">
+        <div class="ligne"><span>Places</span><strong>${c.places ? nombre(c.places) : '[non renseigné]'}</strong></div>
+        <div class="ligne"><span>Gratuit</span><strong>${c.gratuit ? 'oui' : '[non renseigné]'}</strong></div>
+        ${c.horaires ? `<div class="ligne"><span>Horaires</span><strong>${esc(c.horaires)}</strong></div>` : ''}
+      </div>
+      ${c.ligne_lio ? `<p class="petite-note">Ligne liO signalée à proximité : ${esc(c.ligne_lio)}.</p>` : ''}
+      ${lignes.length ? `<div class="rubrique"><strong>Lignes à moins de 400 m</strong></div><ul class="liste-lignes">${lignes.map(ligneBouton).join('')}</ul>` : ''}
+      ${retour}`;
+  }
+
+  function htmlPanneau() {
+    if (etat.erreur) return `${haut('<span class="sur-titre">Transports</span>')}<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>`;
+    if (!etat.donnees) return `${haut('<span class="sur-titre">Transports</span>')}<p class="chargement">Chargement des transports…</p>`;
+    const v = etat.vue;
+    if (v?.type === 'arret') return htmlArret(v.id);
+    if (v?.type === 'ligne') return htmlLigne(v.id);
+    if (v?.type === 'gare') return htmlGare(v.id);
+    if (v?.type === 'aire') return htmlAire(v.id);
+    return htmlAccueil();
+  }
+
+  function maj() {
+    bouton.setAttribute('aria-pressed', String(memoire.visible));
+    zoneCarte.classList.toggle('transports-ouvert', etat.ouvert);
+    panneau.hidden = !etat.ouvert;
+    if (etat.ouvert) panneau.innerHTML = htmlPanneau();
+  }
+
+  function voir(vue) {
+    etat.vue = vue;
+    if (!etat.ouvert) { etat.ouvert = true; surOuverture(); }
+    maj();
+    panneau.scrollTop = 0;
+  }
+
+  async function activer() {
+    memoire.visible = true;
+    etat.ouvert = true;
+    surOuverture();
+    maj();
+    try {
+      etat.donnees = await chargerTransports();
+      if (detruit) return;
+      obtenirCarte().afficherTransports(etat.donnees, {
+        surArret: (id) => voir({ type: 'arret', id }),
+        surGare: (i) => voir({ type: 'gare', id: i }),
+        surAire: (i) => voir({ type: 'aire', id: i })
+      }, memoire.types);
+    } catch (e) {
+      etat.erreur = `Transports indisponibles : ${e.message}`;
+    }
+    if (!detruit) maj();
+  }
+
+  function desactiver() {
+    memoire.visible = false;
+    etat.ouvert = false;
+    etat.vue = null;
+    obtenirCarte().effacerTransports();
+    maj();
+  }
+
+  bouton.addEventListener('click', () => {
+    if (!memoire.visible) return activer();
+    if (!etat.ouvert) { etat.ouvert = true; surOuverture(); return maj(); }
+    return desactiver();
+  });
+
+  panneau.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-tc-ligne]');
+    if (l) {
+      const id = l.dataset.tcLigne;
+      obtenirCarte().afficherLigne(etat.donnees.lignes[id], etat.donnees.arrets, (aid) => voir({ type: 'arret', id: aid }));
+      return voir({ type: 'ligne', id });
+    }
+    const c = e.target.closest('[data-tc-centrer]');
+    if (c) { const a = etat.donnees.arrets[c.dataset.tcCentrer]; return obtenirCarte().centrerSur(a.lat, a.lng); }
+    const act = e.target.closest('[data-tc]');
+    if (!act) return;
+    const t = act.dataset.tc;
+    if (t === 'fermer') { etat.ouvert = false; return maj(); }
+    if (t === 'masquer') return desactiver();
+    if (t === 'accueil') return voir(null);
+    if (t === 'effacer-ligne') { obtenirCarte().effacerLigne(); return voir(null); }
+  });
+  panneau.addEventListener('change', (e) => {
+    const k = e.target.dataset?.tcType;
+    if (!k) return;
+    if (e.target.checked) memoire.types.add(k); else memoire.types.delete(k);
+    obtenirCarte().typesTransports(memoire.types);
+  });
+
+  // Couche déjà activée dans un autre thème : on la remet (panneau fermé).
+  if (memoire.visible) {
+    chargerTransports().then((d) => {
+      if (detruit) return;
+      etat.donnees = d;
+      obtenirCarte().afficherTransports(d, {
+        surArret: (id) => voir({ type: 'arret', id }),
+        surGare: (i) => voir({ type: 'gare', id: i }),
+        surAire: (i) => voir({ type: 'aire', id: i })
+      }, memoire.types);
+      maj();
+    }).catch(() => {});
+  }
+  maj();
+
+  return {
+    fermer: () => { if (etat.ouvert) { etat.ouvert = false; maj(); } },
+    // Après une reconstruction de la carte.
+    redessiner: () => {
+      if (memoire.visible && etat.donnees) {
+        obtenirCarte().afficherTransports(etat.donnees, {
+          surArret: (id) => voir({ type: 'arret', id }),
+          surGare: (i) => voir({ type: 'gare', id: i }),
+          surAire: (i) => voir({ type: 'aire', id: i })
+        }, memoire.types);
+      }
+    },
+    detruire() {
+      detruit = true;
+      bouton.remove();
+      panneau.remove();
+      zoneCarte.classList.remove('transports-ouvert');
+    }
+  };
+}
