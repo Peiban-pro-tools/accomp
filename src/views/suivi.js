@@ -1,0 +1,498 @@
+// Page « Prospection » : suivi des contacts (entreprises, partenaires, logement), relances et journal des échanges.
+// Cahier des charges : claude/cahier-des-charges-prospection.md (lot 1, validé le 5 décembre 2026).
+// Données privées (script 14). Jamais de donnée identifiante d'une personne accompagnée.
+import './suivi.css';
+import { icon } from '../lib/icons.js';
+import { esc, nombre, index } from '../lib/outils.js';
+import {
+  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, lireDelais, enregistrerDelais,
+  isoJour, ajouterJours, proposition, listerSuivis, derniersEchanges, lireSuivi, ajouterSuivi, modifierSuivi, supprimerSuivi,
+  listerEchanges, ajouterEchange, supprimerEchange
+} from '../lib/suivi.js';
+
+const ORDRE = ['7647', '7630', '7632', '7631'];
+const COURRIEL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const RAPPEL = 'Pas de nom ni de donnée identifiante d\'une personne accompagnée : initiales seulement (par exemple « Mme A. »).';
+
+// « 1er décembre 2026 », « 5 déc. »
+const dateLongue = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '');
+const dateCourte = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }).replace(/^1 /, '1er ') : '');
+
+function pastille(code) {
+  const s = STATUT[code] || STATUT.a_contacter;
+  return `<span class="sv-statut"><span class="sv-point" style="background:${s.couleur}"></span>${esc(s.libelle)}</span>`;
+}
+const options = (liste, choisi, vide = '') => `${vide ? `<option value="">${esc(vide)}</option>` : ''}${liste.map(([v, l]) => `<option value="${esc(v)}"${v === choisi ? ' selected' : ''}>${esc(l)}</option>`).join('')}`;
+
+export function vueSuivi(ref, params = {}) {
+  const idx = index(ref);
+  const communes = [...ref.communes].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((c) => [c.code_insee, c.nom]);
+  const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
+  const etat = {
+    suivis: null, derniers: new Map(), erreur: '', message: '',
+    filtre: { texte: '', type: '', statut: '', bassin: '', rattachement: '' },
+    // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' }
+    panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : null,
+    fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', occupe: false
+  };
+
+  const html = `
+    <main class="contenu page-suivi" id="contenu">
+      <header class="entete sv-entete">
+        <div>
+          <h1>Prospection</h1>
+          <p class="aide">Vos contacts, vos relances et le journal des échanges. Pour trouver des entreprises : <a class="sv-lien" href="#/carte?theme=emploi">carte, thème Emploi</a>.</p>
+        </div>
+        <div class="sv-boutons-entete">
+          <button type="button" class="bouton" data-action="ajouter">${icon('ajouter', 18)}Ajouter un contact</button>
+          <button type="button" class="bouton bouton-secondaire" data-action="delais">${icon('horloge', 18)}Délais des relances</button>
+        </div>
+      </header>
+      <div class="sv-message" aria-live="polite"></div>
+      <section class="panneau sv-afaire" aria-labelledby="titre-afaire"></section>
+      <div class="sv-zone">
+        <section class="panneau sv-liste" aria-labelledby="titre-liste"></section>
+        <aside class="panneau sv-panneau" aria-live="polite" hidden></aside>
+      </div>
+    </main>`;
+
+  // ---------- Calculs ----------
+  const aujourdHui = () => isoJour();
+  const bassinDe = (s) => idx.bassinDeCommune.get(s.commune_insee) || '';
+  function filtres() {
+    const f = etat.filtre;
+    const t = f.texte.trim().toLocaleLowerCase('fr');
+    return (etat.suivis || []).filter((s) => (!f.type || s.type_contact === f.type)
+      && (!f.statut || s.statut === f.statut)
+      && (!f.bassin || bassinDe(s) === f.bassin)
+      && (!f.rattachement || (f.rattachement === 'aucun' ? !s.rattachement : s.rattachement === f.rattachement))
+      && (!t || [s.nom, s.secteur, s.interlocuteur_nom, idx.nomCommune.get(s.commune_insee)].some((x) => (x || '').toLocaleLowerCase('fr').includes(t))))
+      .sort((a, b) => (a.prochaine_relance || '9999').localeCompare(b.prochaine_relance || '9999') || a.nom.localeCompare(b.nom, 'fr'));
+  }
+  function groupesAFaire() {
+    const j = aujourdHui();
+    const semaine = ajouterJours(j, 7);
+    const actifs = (etat.suivis || []).filter((s) => s.prochaine_relance && s.statut !== 'sans_suite');
+    const tri = (a, b) => a.prochaine_relance.localeCompare(b.prochaine_relance) || a.nom.localeCompare(b.nom, 'fr');
+    return [
+      { titre: 'En retard', classe: 'retard', l: actifs.filter((s) => s.prochaine_relance < j).sort(tri) },
+      { titre: "Aujourd'hui", classe: 'jour', l: actifs.filter((s) => s.prochaine_relance === j).sort(tri) },
+      { titre: 'Dans les 7 jours', classe: 'semaine', l: actifs.filter((s) => s.prochaine_relance > j && s.prochaine_relance <= semaine).sort(tri) }
+    ];
+  }
+
+  // ---------- Affichage ----------
+  function htmlAFaire() {
+    if (!etat.suivis) return '<h2 id="titre-afaire">À faire</h2><p class="vide">Chargement…</p>';
+    const g = groupesAFaire();
+    const n = g.reduce((a, x) => a + x.l.length, 0);
+    const item = (s) => `<li><button type="button" class="sv-item" data-ouvrir="${esc(s.id)}">
+        <span class="sv-item-date">${esc(dateCourte(s.prochaine_relance))}</span>
+        <span class="sv-item-texte"><strong>${esc(s.nom)}</strong><small>${esc(s.action_prevue || STATUT[s.statut]?.libelle || '')}</small></span></button></li>`;
+    return `
+      <div class="panneau-titre"><h2 id="titre-afaire">À faire</h2>${n ? `<span class="sv-compte">${nombre(n)}</span>` : ''}</div>
+      ${n ? `<div class="sv-groupes">${g.filter((x) => x.l.length).map((x) => `
+        <div class="sv-groupe sv-${x.classe}"><h3>${esc(x.titre)} <span>(${nombre(x.l.length)})</span></h3><ul>${x.l.map(item).join('')}</ul></div>`).join('')}</div>`
+    : `<p class="vide">${etat.suivis.length ? 'Aucune relance prévue dans les 7 jours.' : 'Aucun contact suivi pour l\'instant. Ajoutez-en un, ou utilisez le bouton « Suivre » sur une fiche de la carte.'}</p>`}`;
+  }
+
+  function htmlListe() {
+    if (etat.erreur) return `<h2 id="titre-liste">Mon suivi</h2><p class="message-erreur" role="alert">${esc(etat.erreur)}</p>`;
+    if (!etat.suivis) return '<h2 id="titre-liste">Mon suivi</h2><p class="vide">Chargement…</p>';
+    const f = etat.filtre;
+    const l = filtres();
+    const total = etat.suivis.length;
+    const partenaires = etat.suivis.filter((s) => s.statut === 'partenaire').length;
+    const j = aujourdHui();
+    const ligne = (s) => {
+      const ville = idx.nomCommune.get(s.commune_insee) || '';
+      const ouvert = etat.panneau?.mode === 'fiche' && etat.panneau.id === s.id;
+      const retard = s.prochaine_relance && s.prochaine_relance < j && s.statut !== 'sans_suite';
+      return `<li><button type="button" class="sv-ligne${ouvert ? ' sv-ouvert' : ''}" data-ouvrir="${esc(s.id)}"${ouvert ? ' aria-current="true"' : ''}>
+        <span class="sv-col-nom"><strong>${esc(s.nom)}</strong><small>${esc(TYPES_COURTS[s.type_contact] || '')}${ville ? ` · ${esc(ville)}` : ''}</small></span>
+        <span class="sv-col-statut">${pastille(s.statut)}</span>
+        <span class="sv-col-date"><small>Dernier échange</small>${etat.derniers.has(s.id) ? esc(dateCourte(etat.derniers.get(s.id))) : '—'}</span>
+        <span class="sv-col-date${retard ? ' sv-en-retard' : ''}"><small>Relance</small>${s.prochaine_relance ? esc(dateCourte(s.prochaine_relance)) : '—'}</span>
+      </button></li>`;
+    };
+    return `
+      <div class="panneau-titre"><h2 id="titre-liste">Mon suivi</h2><span class="aide">${nombre(total)} contact${total > 1 ? 's' : ''}${partenaires ? ` · ${nombre(partenaires)} partenaire${partenaires > 1 ? 's' : ''}` : ''}</span></div>
+      <form class="sv-filtres" role="search" aria-label="Filtrer le suivi" data-action="filtrer">
+        <label class="sv-champ sv-champ-texte"><span class="visuellement-cache">Rechercher</span><input name="texte" type="search" placeholder="Nom, secteur, interlocuteur, commune…" value="${esc(f.texte)}" autocomplete="off"></label>
+        <label class="sv-champ"><span class="visuellement-cache">Type</span><select name="type">${options(Object.entries(TYPES_COURTS), f.type, 'Tous les types')}</select></label>
+        <label class="sv-champ"><span class="visuellement-cache">Statut</span><select name="statut">${options(STATUTS.map((s) => [s.code, s.libelle]), f.statut, 'Tous les statuts')}</select></label>
+        <label class="sv-champ"><span class="visuellement-cache">Bassin</span><select name="bassin">${options(bassins.map((b) => [b.code, b.nom_affiche]), f.bassin, 'Tous les bassins')}</select></label>
+        <label class="sv-champ"><span class="visuellement-cache">Rattachement régional</span><select name="rattachement">${options([...Object.entries(RATTACHEMENTS), ['aucun', 'Non renseigné']], f.rattachement, 'Rattachement : tous')}</select></label>
+      </form>
+      ${l.length ? `<ul class="sv-lignes">${l.map(ligne).join('')}</ul>`
+    : `<p class="vide">${total ? 'Aucun contact ne correspond à ces filtres.' : 'Votre suivi est vide.'}</p>`}`;
+  }
+
+  // --- Panneau : fiche d'un contact ---
+  function htmlFiche() {
+    const s = etat.fiche;
+    if (!s) return `${hautPanneau('Contact')}<p class="vide">${etat.erreurPanneau ? esc(etat.erreurPanneau) : 'Chargement…'}</p>`;
+    if (etat.sousMode === 'modifier') return htmlFormContact(s);
+    const ville = idx.nomCommune.get(s.commune_insee) || '';
+    const b = idx.bassin.get(bassinDe(s));
+    const contact = [
+      s.interlocuteur_nom || s.interlocuteur_fonction ? `<span>${esc([s.interlocuteur_nom, s.interlocuteur_fonction].filter(Boolean).join(', '))}</span>` : '',
+      s.telephone ? `<a href="tel:${esc(s.telephone.replace(/\s/g, ''))}">${esc(s.telephone)}</a>` : '',
+      s.courriel ? `<a href="mailto:${esc(s.courriel)}">${esc(s.courriel)}</a>` : ''
+    ].filter(Boolean).join('');
+    const j = aujourdHui();
+    const retard = s.prochaine_relance && s.prochaine_relance < j && s.statut !== 'sans_suite';
+    return `
+      ${hautPanneau(`<span class="badge sv-badge">${esc(TYPES_COURTS[s.type_contact] || '')}</span>`)}
+      ${etat.message ? `<p class="message-ok">${esc(etat.message)}</p>` : ''}
+      ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
+      <div><h2 tabindex="-1">${esc(s.nom)}</h2><span class="sous-titre">${esc([ville, b?.nom_affiche].filter(Boolean).join(' · ') || 'Commune non renseignée')}</span></div>
+      <form class="sv-etape${retard ? ' sv-etape-retard' : ''}" data-action="etape" novalidate>
+        <div class="sv-etape-haut">${pastille(s.statut)}${retard ? '<span class="sv-en-retard">Relance en retard</span>' : ''}</div>
+        <label class="sv-champ">Statut<select name="statut">${options(STATUTS.map((x) => [x.code, x.libelle]), s.statut)}</select></label>
+        <div class="sv-deux">
+          <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(s.prochaine_relance || '')}"></label>
+          <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(s.action_prevue || '')}"></label>
+        </div>
+        <div class="sv-actions"><button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>Enregistrer l'étape</button>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="noter">${icon('ajouter', 16)}Noter un échange</button></div>
+      </form>
+      ${etat.sousMode === 'echange' ? htmlFormEchange(s) : ''}
+      <div class="rubrique rubrique-contacts"><strong>Interlocuteur</strong>${contact || '<span>Non renseigné</span>'}</div>
+      ${s.secteur ? `<div class="rubrique"><strong>Secteur ou métier</strong><span>${esc(s.secteur)}</span></div>` : ''}
+      <div class="rubrique"><strong>Rattachement régional</strong><span>${esc(RATTACHEMENTS[s.rattachement] || 'Non renseigné')}</span></div>
+      ${s.note ? `<div class="rubrique"><strong>Note</strong><span class="sv-note">${esc(s.note)}</span></div>` : ''}
+      ${s.siret ? `<div class="rubrique rubrique-contacts"><strong>Entreprise</strong><span>SIRET ${esc(s.siret)}</span><a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${esc(s.siret)}" target="_blank" rel="noopener">Fiche sur l'Annuaire des entreprises</a></div>` : ''}
+      ${s.structure_id ? '<p class="petite-note">Fiche liée à une structure de la carte (thème Structures).</p>' : ''}
+      <section class="sv-journal" aria-labelledby="titre-journal">
+        <h3 id="titre-journal">Journal des échanges</h3>
+        ${htmlJournal()}
+      </section>
+      <div class="fiche-actions sv-actions-bas">
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="modifier">Modifier les informations</button>
+        ${etat.confirmer === 'suivi'
+    ? '<span class="sv-confirmer"><span>Le contact et tout son journal seront effacés.</span><button type="button" class="bouton bouton-danger bouton-petit" data-action="supprimer-oui">Confirmer</button><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="supprimer-non">Garder</button></span>'
+    : '<button type="button" class="bouton bouton-danger bouton-petit" data-action="supprimer">Ne plus suivre</button>'}
+      </div>`;
+  }
+
+  function htmlJournal() {
+    if (!etat.echanges) return '<p class="vide">Chargement…</p>';
+    if (!etat.echanges.length) return '<p class="vide">Aucun échange noté.</p>';
+    return `<ol class="sv-echanges">${etat.echanges.map((e) => `
+      <li>
+        <div class="sv-echange-haut"><strong>${esc(dateLongue(e.date_echange))}</strong><span class="etiquette">${esc(MOYENS[e.moyen] || e.moyen)}</span>${e.interlocuteur ? `<span class="aide">${esc(e.interlocuteur)}</span>` : ''}</div>
+        ${e.objet ? `<p><b>Objet :</b> ${esc(e.objet)}</p>` : ''}
+        ${e.resultat ? `<p><b>Résultat :</b> ${esc(e.resultat)}</p>` : ''}
+        ${e.suite ? `<p><b>Suite :</b> ${esc(e.suite)}</p>` : ''}
+        ${etat.confirmer === `echange:${e.id}`
+    ? `<span class="sv-confirmer"><button type="button" class="bouton bouton-danger bouton-petit" data-action="effacer-echange-oui" data-id="${esc(e.id)}">Effacer cet échange</button><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="effacer-echange-non">Garder</button></span>`
+    : `<button type="button" class="sv-lien-discret" data-action="effacer-echange" data-id="${esc(e.id)}">Effacer</button>`}
+      </li>`).join('')}</ol>`;
+  }
+
+  function htmlFormEchange(s) {
+    const p = proposition(s.statut);
+    return `
+      <form class="form-fiche sv-form sv-form-echange" data-action="echange" novalidate>
+        <h3>Noter un échange</h3>
+        <div class="sv-deux">
+          <label class="sv-champ">Date<input type="date" name="date_echange" required value="${esc(aujourdHui())}"></label>
+          <label class="sv-champ">Moyen<select name="moyen">${options(Object.entries(MOYENS), 'appel')}</select></label>
+        </div>
+        <label class="sv-champ">Interlocuteur<input name="interlocuteur" maxlength="200" value="${esc([s.interlocuteur_nom, s.interlocuteur_fonction].filter(Boolean).join(', '))}"></label>
+        <label class="sv-champ">Objet<input name="objet" maxlength="300" placeholder="Ex. : présentation d'AGIR, proposition d'immersion"></label>
+        <label class="sv-champ">Résultat<textarea name="resultat" maxlength="1000" placeholder="Ce qui a été dit, convenu, refusé…"></textarea></label>
+        <label class="sv-champ">Suite à donner<input name="suite" maxlength="300"></label>
+        <p class="petite-note">${esc(RAPPEL)}</p>
+        <fieldset class="sv-apres">
+          <legend>Après cet échange</legend>
+          <label class="sv-champ">Statut<select name="statut" data-proposer>${options(STATUTS.map((x) => [x.code, x.libelle]), s.statut)}</select></label>
+          <div class="sv-deux">
+            <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(p.relance)}"></label>
+            <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(p.action)}"></label>
+          </div>
+        </fieldset>
+        <div class="sv-actions">
+          <button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>${etat.occupe ? 'Enregistrement…' : 'Enregistrer l\'échange'}</button>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="annuler-sous">Annuler</button>
+        </div>
+      </form>`;
+  }
+
+  // Formulaire d'ajout (s = null) ou de modification d'un contact.
+  function htmlFormContact(s) {
+    const v = s || etat.brouillon || {};
+    const statut = v.statut || 'a_contacter';
+    const p = s ? { relance: s.prochaine_relance || '', action: s.action_prevue || '' } : proposition(statut);
+    const champ = (nom, libelle, attrs = '') => `<label class="sv-champ">${libelle}<input name="${nom}" value="${esc(v[nom] || '')}" ${attrs}></label>`;
+    return `
+      ${hautPanneau(`<span class="sur-titre">${s ? 'Modifier le contact' : 'Nouveau contact'}</span>`)}
+      ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
+      <form class="form-fiche sv-form" data-action="${s ? 'enregistrer-contact' : 'ajouter-contact'}" novalidate>
+        <label class="sv-champ">Type<select name="type_contact">${options(Object.entries(TYPES_CONTACT), v.type_contact || 'entreprise')}</select></label>
+        ${champ('nom', 'Nom *', 'required maxlength="200" placeholder="Entreprise, structure, agence, OPCO…"')}
+        <label class="sv-champ">Commune<select name="commune_insee">${options(communes, v.commune_insee || '', 'Non renseignée')}</select></label>
+        ${champ('secteur', 'Secteur ou métier', 'maxlength="200"')}
+        <label class="sv-champ">Rattachement régional<select name="rattachement">${options(Object.entries(RATTACHEMENTS), v.rattachement || '', 'Non renseigné')}</select></label>
+        ${s ? '' : `<label class="sv-champ">Statut<select name="statut" data-proposer>${options(STATUTS.map((x) => [x.code, x.libelle]), statut)}</select></label>
+        <div class="sv-deux">
+          <label class="sv-champ">Prochaine relance<input type="date" name="prochaine_relance" value="${esc(p.relance)}"></label>
+          <label class="sv-champ">Action prévue<input name="action_prevue" maxlength="200" value="${esc(p.action)}"></label>
+        </div>`}
+        <fieldset class="sv-apres">
+          <legend>Interlocuteur</legend>
+          ${champ('interlocuteur_nom', 'Nom', 'maxlength="120"')}
+          ${champ('interlocuteur_fonction', 'Fonction', 'maxlength="120" placeholder="Ex. : responsable RH, conseillère"')}
+          <div class="sv-deux">
+            ${champ('telephone', 'Téléphone', 'type="tel" maxlength="40"')}
+            ${champ('courriel', 'Courriel', 'type="email" maxlength="200"')}
+          </div>
+        </fieldset>
+        <label class="sv-champ">Note<textarea name="note" maxlength="1000">${esc(v.note || '')}</textarea></label>
+        <p class="petite-note">${esc(RAPPEL)}</p>
+        <div class="sv-actions">
+          <button type="submit" class="bouton bouton-petit"${etat.occupe ? ' disabled' : ''}>${etat.occupe ? 'Enregistrement…' : s ? 'Enregistrer' : 'Ajouter au suivi'}</button>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="${s ? 'annuler-sous' : 'fermer'}">Annuler</button>
+        </div>
+      </form>`;
+  }
+
+  function htmlDelais() {
+    const d = lireDelais();
+    return `
+      ${hautPanneau('<span class="sur-titre">Délais des relances</span>')}
+      <p class="aide">Quand vous changez le statut d'un contact, la prochaine relance est proposée à ce délai. Vous pouvez toujours changer la date à la main. Réglage gardé dans ce navigateur.</p>
+      ${etat.message ? `<p class="message-ok">${esc(etat.message)}</p>` : ''}
+      ${etat.erreurPanneau ? `<p class="message-erreur" role="alert">${esc(etat.erreurPanneau)}</p>` : ''}
+      <form class="form-fiche sv-form" data-action="delais" novalidate>
+        ${STATUTS.filter((s) => d[s.code][0]).map((s) => `<label class="sv-champ sv-delai">${esc(s.libelle)}<span><input type="number" name="${s.code}" min="1" max="730" step="1" inputmode="numeric" value="${d[s.code][0]}"> jours</span><small>${esc(d[s.code][1])}</small></label>`).join('')}
+        <div class="sv-actions">
+          <button type="submit" class="bouton bouton-petit">Enregistrer</button>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-action="delais-defaut">Revenir aux délais d'origine</button>
+        </div>
+      </form>`;
+  }
+
+  function hautPanneau(gauche) {
+    return `<div class="fiche-haut">${gauche}<button type="button" class="bouton-fermer" data-action="fermer" aria-label="Fermer">${icon('fermer', 16)}</button></div>`;
+  }
+
+  return {
+    html,
+    monter(racine) {
+      let detruit = false;
+      const zAFaire = racine.querySelector('.sv-afaire');
+      const zListe = racine.querySelector('.sv-liste');
+      const zPanneau = racine.querySelector('.sv-panneau');
+      const zMessage = racine.querySelector('.sv-message');
+
+      // Adresse de la page : garde le contact ouvert (lien direct depuis la carte), sans recharger la page.
+      function adresse() {
+        const p = etat.panneau;
+        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : '#/prospection';
+        if (location.hash !== h) history.replaceState(null, '', h);
+      }
+      function majListe() {
+        if (detruit) return;
+        zAFaire.innerHTML = htmlAFaire();
+        // La liste est redessinée sauf la barre de filtres en cours de frappe (le curseur reste dans le champ).
+        const actif = document.activeElement;
+        const garder = actif && zListe.contains(actif) && actif.name === 'texte' ? { pos: actif.selectionStart } : null;
+        zListe.innerHTML = htmlListe();
+        if (garder) { const c = zListe.querySelector('input[name="texte"]'); c.focus(); try { c.setSelectionRange(garder.pos, garder.pos); } catch { /* champ sans sélection */ } }
+      }
+      function majPanneau(focus = false) {
+        if (detruit) return;
+        const p = etat.panneau;
+        zPanneau.hidden = !p;
+        racine.querySelector('.page-suivi').classList.toggle('sv-avec-panneau', Boolean(p));
+        if (!p) { zPanneau.innerHTML = ''; adresse(); return; }
+        zPanneau.innerHTML = p.mode === 'fiche' ? htmlFiche() : p.mode === 'ajout' ? htmlFormContact(null) : htmlDelais();
+        adresse();
+        if (focus) (zPanneau.querySelector('h2, input[name="nom"], input') || zPanneau).focus?.();
+      }
+      function annoncer(t) { zMessage.innerHTML = t ? `<p class="message-ok">${esc(t)}</p>` : ''; }
+
+      async function charger() {
+        try {
+          const [s, d] = await Promise.all([listerSuivis(), derniersEchanges()]);
+          etat.suivis = s; etat.derniers = d; etat.erreur = '';
+        } catch (e) { etat.erreur = e.message; etat.suivis = etat.suivis || null; }
+        majListe();
+      }
+      async function ouvrirFiche(id) {
+        Object.assign(etat, { panneau: { mode: 'fiche', id }, fiche: (etat.suivis || []).find((s) => s.id === id) || null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '' });
+        majPanneau(true); majListe();
+        if (window.matchMedia('(max-width: 760px)').matches) window.scrollTo(0, 0);
+        try {
+          const [s, ech] = await Promise.all([etat.fiche ? Promise.resolve(etat.fiche) : lireSuivi(id), listerEchanges(id)]);
+          if (etat.panneau?.id !== id) return;
+          if (!s) { etat.erreurPanneau = 'Ce contact n\'est plus dans votre suivi.'; etat.fiche = null; }
+          else { etat.fiche = s; etat.echanges = ech; }
+        } catch (e) { etat.erreurPanneau = e.message; etat.echanges = etat.echanges || []; }
+        majPanneau();
+      }
+      function fermer() {
+        Object.assign(etat, { panneau: null, fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '', brouillon: null });
+        majPanneau(); majListe();
+      }
+      function remplacer(s) {
+        etat.suivis = [...(etat.suivis || []).filter((x) => x.id !== s.id), s];
+        if (etat.fiche?.id === s.id) etat.fiche = s;
+      }
+      const lire = (f) => Object.fromEntries(new FormData(f).entries());
+
+      // Contrôles du formulaire de contact ; renvoie un message d'erreur ou ''.
+      function controler(v) {
+        if (!(v.nom || '').trim()) return 'Indiquez le nom du contact.';
+        if (v.courriel && !COURRIEL.test(v.courriel.trim())) return 'Le courriel ne semble pas valide (exemple : nom@domaine.fr).';
+        return '';
+      }
+
+      async function envoyer(f) {
+        const action = f.dataset.action;
+        if (action === 'filtrer') return;
+        if (etat.occupe) return;
+        const v = lire(f);
+        etat.erreurPanneau = ''; etat.message = '';
+        try {
+          if (action === 'ajouter-contact') {
+            etat.brouillon = v;
+            const err = controler(v);
+            if (err) { etat.erreurPanneau = err; return majPanneau(); }
+            etat.occupe = true; majPanneau();
+            const s = await ajouterSuivi({ ...v, rattachement: v.rattachement || null, commune_insee: v.commune_insee || null, prochaine_relance: v.prochaine_relance || null });
+            etat.occupe = false; etat.brouillon = null;
+            remplacer(s);
+            annoncer(`« ${s.nom} » ajouté au suivi.`);
+            await ouvrirFiche(s.id);
+            return;
+          }
+          if (action === 'enregistrer-contact') {
+            const err = controler(v);
+            if (err) { etat.erreurPanneau = err; return majPanneau(); }
+            etat.occupe = true; majPanneau();
+            const s = await modifierSuivi(etat.fiche.id, { ...v, rattachement: v.rattachement || null, commune_insee: v.commune_insee || null });
+            remplacer(s);
+            Object.assign(etat, { occupe: false, sousMode: '', message: 'Informations enregistrées.' });
+            majPanneau(); majListe();
+            return;
+          }
+          if (action === 'etape') {
+            etat.occupe = true;
+            const s = await modifierSuivi(etat.fiche.id, { statut: v.statut, prochaine_relance: v.prochaine_relance || null, action_prevue: v.action_prevue });
+            remplacer(s);
+            Object.assign(etat, { occupe: false, message: 'Étape enregistrée.' });
+            majPanneau(); majListe();
+            return;
+          }
+          if (action === 'echange') {
+            if (!v.date_echange) { etat.erreurPanneau = 'Indiquez la date de l\'échange.'; return majPanneau(); }
+            etat.occupe = true; majPanneau();
+            const id = etat.fiche.id;
+            await ajouterEchange({ suivi_id: id, date_echange: v.date_echange, moyen: v.moyen, interlocuteur: v.interlocuteur, objet: v.objet, resultat: v.resultat, suite: v.suite });
+            const s = await modifierSuivi(id, { statut: v.statut, prochaine_relance: v.prochaine_relance || null, action_prevue: v.action_prevue });
+            remplacer(s);
+            etat.echanges = await listerEchanges(id);
+            if (!etat.derniers.get(id) || etat.derniers.get(id) < v.date_echange) etat.derniers.set(id, v.date_echange);
+            Object.assign(etat, { occupe: false, sousMode: '', message: 'Échange noté.' });
+            majPanneau(); majListe();
+            return;
+          }
+          if (action === 'delais') {
+            const jours = {};
+            for (const s of STATUTS) {
+              if (!(s.code in v)) continue;
+              const n = Number(v[s.code]);
+              if (!Number.isInteger(n) || n < 1 || n > 730) { etat.erreurPanneau = `Délai pour « ${s.libelle} » : un nombre de jours entre 1 et 730.`; return majPanneau(); }
+              jours[s.code] = n;
+            }
+            etat.message = enregistrerDelais(jours) ? 'Délais enregistrés.' : 'Ce navigateur ne permet pas de garder le réglage : délais d\'origine utilisés.';
+            return majPanneau();
+          }
+        } catch (e) {
+          etat.occupe = false;
+          etat.erreurPanneau = e.message;
+          majPanneau();
+        }
+      }
+
+      const surClic = async (e) => {
+        const o = e.target.closest('[data-ouvrir]');
+        if (o) return ouvrirFiche(o.dataset.ouvrir);
+        const a = e.target.closest('[data-action]');
+        if (!a || a.tagName === 'FORM') return;
+        const action = a.dataset.action;
+        if (action === 'ajouter') { Object.assign(etat, { panneau: { mode: 'ajout' }, erreurPanneau: '', brouillon: null, message: '' }); majPanneau(true); majListe(); return; }
+        if (action === 'delais') { Object.assign(etat, { panneau: { mode: 'delais' }, erreurPanneau: '', message: '' }); majPanneau(true); majListe(); return; }
+        if (action === 'delais-defaut') { enregistrerDelais({}); etat.message = 'Délais d\'origine rétablis.'; return majPanneau(); }
+        if (action === 'fermer') return fermer();
+        if (action === 'noter') { Object.assign(etat, { sousMode: 'echange', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('.sv-form-echange input[name="objet"]')?.focus(); return; }
+        if (action === 'modifier') { Object.assign(etat, { sousMode: 'modifier', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('input[name="nom"]')?.focus(); return; }
+        if (action === 'annuler-sous') { Object.assign(etat, { sousMode: '', erreurPanneau: '' }); return majPanneau(); }
+        if (action === 'supprimer') { etat.confirmer = 'suivi'; return majPanneau(); }
+        if (action === 'supprimer-non' || action === 'effacer-echange-non') { etat.confirmer = ''; return majPanneau(); }
+        if (action === 'effacer-echange') { etat.confirmer = `echange:${a.dataset.id}`; return majPanneau(); }
+        if (action === 'supprimer-oui') {
+          const s = etat.fiche;
+          try {
+            await supprimerSuivi(s.id);
+            etat.suivis = etat.suivis.filter((x) => x.id !== s.id);
+            etat.derniers.delete(s.id);
+            fermer();
+            annoncer(`« ${s.nom} » retiré du suivi.`);
+          } catch (err) { etat.erreurPanneau = err.message; etat.confirmer = ''; majPanneau(); }
+          return;
+        }
+        if (action === 'effacer-echange-oui') {
+          try {
+            await supprimerEchange(a.dataset.id);
+            etat.echanges = etat.echanges.filter((x) => x.id !== a.dataset.id);
+            etat.confirmer = ''; etat.message = 'Échange effacé.';
+            const plusRecent = etat.echanges[0]?.date_echange;
+            if (plusRecent) etat.derniers.set(etat.fiche.id, plusRecent); else etat.derniers.delete(etat.fiche.id);
+            majPanneau(); majListe();
+          } catch (err) { etat.erreurPanneau = err.message; etat.confirmer = ''; majPanneau(); }
+        }
+      };
+      const surChangement = (e) => {
+        const c = e.target;
+        const f = c.form;
+        if (!f) return;
+        if (f.dataset.action === 'filtrer') { etat.filtre[c.name] = c.value; return majListe(); }
+        // Statut choisi : la prochaine relance et l'action sont proposées selon le délai réglé.
+        if (c.name === 'statut' && (c.hasAttribute('data-proposer') || f.dataset.action === 'etape')) {
+          const p = proposition(c.value);
+          if (f.prochaine_relance) f.prochaine_relance.value = p.relance;
+          if (f.action_prevue) f.action_prevue.value = p.action;
+        }
+      };
+      const surSaisie = (e) => {
+        const c = e.target;
+        if (c.form?.dataset.action === 'filtrer' && c.name === 'texte') { etat.filtre.texte = c.value; majListe(); }
+      };
+      const surEnvoi = (e) => { e.preventDefault(); envoyer(e.target); };
+      const surTouche = (e) => { if (e.key === 'Escape' && etat.panneau) fermer(); };
+
+      racine.addEventListener('click', surClic);
+      racine.addEventListener('change', surChangement);
+      racine.addEventListener('input', surSaisie);
+      racine.addEventListener('submit', surEnvoi);
+      document.addEventListener('keydown', surTouche);
+      majListe();
+      majPanneau();
+      charger().then(() => { if (etat.panneau?.mode === 'fiche') ouvrirFiche(etat.panneau.id); });
+
+      return () => {
+        detruit = true;
+        racine.removeEventListener('click', surClic);
+        racine.removeEventListener('change', surChangement);
+        racine.removeEventListener('input', surSaisie);
+        racine.removeEventListener('submit', surEnvoi);
+        document.removeEventListener('keydown', surTouche);
+      };
+    }
+  };
+}
+

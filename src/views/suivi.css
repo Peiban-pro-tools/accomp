@@ -1,0 +1,104 @@
+/* Page « Prospection » (suivi des contacts). Fichier séparé de styles.css pour éviter les conflits entre chantiers. */
+.page-suivi { gap: 20px; }
+.sv-entete { align-items: flex-start; }
+.sv-entete .aide { margin-top: 6px; max-width: 620px; }
+.sv-lien { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.sv-boutons-entete { display: flex; flex-wrap: wrap; gap: 10px; }
+.sv-message:empty { display: none; }
+
+/* À faire */
+.sv-afaire { gap: 14px; }
+.sv-compte { min-width: 28px; height: 28px; padding: 0 9px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.sv-groupes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.sv-groupe h3 { font-size: 14px; font-family: Inter, system-ui, sans-serif; margin: 0 0 8px; }
+.sv-groupe h3 span { color: var(--texte-2); font-weight: 500; }
+.sv-groupe ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sv-retard h3 { color: #8A2E21; }
+.sv-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; }
+.sv-item:hover { border-color: var(--accent); }
+.sv-retard .sv-item { border-left: 4px solid #C0533F; }
+.sv-item-date { flex: none; width: 58px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.sv-item-texte { display: flex; flex-direction: column; min-width: 0; }
+.sv-item-texte strong { font-size: 14px; overflow-wrap: anywhere; }
+.sv-item-texte small { font-size: 12px; color: var(--texte-2); }
+
+/* Liste et panneau */
+.sv-zone { display: flex; gap: 16px; align-items: flex-start; }
+.sv-liste { flex: 1 1 520px; min-width: 0; gap: 14px; }
+.sv-panneau { flex: 0 1 420px; min-width: 0; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; gap: 14px; }
+.sv-panneau[hidden] { display: none; }
+.sv-panneau h2 { font-size: 22px; }
+.sv-panneau h2:focus { outline: none; }
+.sv-panneau .sous-titre { font-size: 14px; color: var(--texte-2); }
+.sv-panneau .rubrique { display: flex; flex-direction: column; gap: 4px; }
+.sv-panneau .rubrique strong { font-size: 13px; color: var(--accent); }
+.sv-panneau .rubrique span { font-size: 15px; line-height: 1.5; }
+.sv-panneau .sur-titre { color: var(--accent); font-size: 12px; }
+.sv-note { white-space: pre-line; }
+.sv-badge { background: var(--accent); }
+
+.sv-filtres { display: flex; flex-wrap: wrap; gap: 8px; }
+.sv-champ { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; min-width: 0; }
+.sv-champ input, .sv-champ select, .sv-champ textarea { font: inherit; font-size: 14px; height: 44px; border: 1px solid var(--bordure-champ); border-radius: 10px; padding: 0 12px; background: #FFFFFF; color: var(--texte); min-width: 0; width: 100%; }
+.sv-champ textarea { height: auto; min-height: 84px; padding: 8px 12px; resize: vertical; line-height: 1.45; }
+.sv-champ input:focus, .sv-champ select:focus, .sv-champ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
+.sv-filtres .sv-champ { flex: 1 1 160px; }
+.sv-filtres .sv-champ-texte { flex: 2 1 240px; }
+
+.sv-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sv-ligne { width: 100%; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 180px 96px 96px; align-items: center; gap: 12px; padding: 8px 14px; text-align: left; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; }
+.sv-ligne:hover { border-color: var(--accent); }
+.sv-ouvert { border-color: var(--accent); background: var(--accent-doux); }
+.sv-col-nom { display: flex; flex-direction: column; min-width: 0; }
+.sv-col-nom strong { font-size: 15px; overflow-wrap: anywhere; }
+.sv-col-nom small, .sv-col-date small { font-size: 12px; color: var(--texte-2); }
+.sv-col-date { display: flex; flex-direction: column; font-size: 14px; }
+.sv-statut { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.sv-point { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.sv-en-retard { color: #8A2E21; font-weight: 600; }
+
+/* Fiche d'un contact */
+.sv-etape { background: var(--accent-doux); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.sv-etape-retard { background: #F8E6E3; }
+.sv-etape-haut { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.sv-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sv-form { gap: 12px; }
+.sv-form h3, .sv-journal h3 { font-size: 16px; }
+.sv-form-echange { border: 1px solid var(--bordure); border-radius: 14px; padding: 14px; }
+.sv-apres { border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.sv-apres legend { font-size: 13px; font-weight: 600; color: var(--accent); padding: 0 4px; }
+.sv-delai span { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.sv-delai input { width: 96px; }
+.sv-delai small { font-size: 12px; color: var(--texte-2); font-weight: 400; }
+
+.sv-journal { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--bordure); padding-top: 12px; }
+.sv-echanges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sv-echanges li { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sv-echanges p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.sv-echange-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sv-echanges .etiquette { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: #EFEDE6; font-size: 12px; font-weight: 600; }
+.sv-lien-discret { align-self: flex-start; border: 0; background: none; padding: 4px 0; min-height: 32px; font-size: 13px; color: var(--texte-2); text-decoration: underline; }
+.sv-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.sv-actions-bas { border-top: 1px solid var(--bordure); padding-top: 12px; }
+
+/* Ordinateur moyen : la liste passe en colonnes plus étroites */
+@media (max-width: 1180px) {
+  .sv-ligne { grid-template-columns: minmax(0, 1fr) auto; }
+  .sv-col-date { display: none; }
+}
+
+/* Téléphone : liste en cartes, fiche en plein écran au-dessus du menu du bas */
+@media (max-width: 760px) {
+  .sv-boutons-entete { width: 100%; }
+  .sv-filtres .sv-champ { flex: 1 1 140px; }
+  .sv-filtres .sv-champ-texte { flex-basis: 100%; }
+  .sv-boutons-entete .bouton { flex: 1; }
+  .sv-ligne { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .sv-col-date { display: none; }
+  .sv-panneau { position: fixed; inset: 0 0 calc(72px + env(safe-area-inset-bottom)) 0; max-height: none; border-radius: 0; border: 0; z-index: 1200; padding: 16px 16px 24px; }
+  .sv-avec-panneau .sv-liste, .sv-avec-panneau .sv-afaire { visibility: hidden; }
+  .sv-panneau .bouton-fermer { width: 44px; height: 44px; }
+  .sv-actions .bouton { flex: 1 1 auto; }
+  .sv-champ input, .sv-champ select, .sv-champ textarea { font-size: 16px; }
+}

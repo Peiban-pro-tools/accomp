@@ -2,7 +2,7 @@
 // À mettre à jour à chaque nouvel import. Dernière mise à jour : 4 décembre 2026 (import Sirene).
 export const COUVERTURE = {
   emploi: {
-    couvre: "Agences France Travail, Missions locales, Cap emploi, structures d'insertion par l'activité économique (chantiers d'insertion, entreprises d'insertion, ETTI), GEIQ, aide à la création d'entreprise, chambres consulaires, agences d'intérim en activité (Sirene, sans contact). Les entreprises sont dans la page Prospection.",
+    couvre: "Agences France Travail, Missions locales, Cap emploi, structures d'insertion par l'activité économique (chantiers d'insertion, entreprises d'insertion, ETTI), GEIQ, aide à la création d'entreprise, chambres consulaires, agences d'intérim en activité (Sirene, sans contact). Les entreprises sont dans le thème Emploi de la carte.",
     manque: "Groupements d'employeurs hors GEIQ, associations intermédiaires [à vérifier], contacts des agences d'intérim."
   },
   formation: {

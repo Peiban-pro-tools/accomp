@@ -7,7 +7,7 @@ import { THEMES, lienTheme } from '../lib/themes.js';
 const ACTIONS = [
   { route: 'bientot/offre', icone: 'ajouter', titre: 'Enregistrer une offre repérée', texte: 'Lien, métier, bassin, type de contrat : en 30 secondes.' },
   { route: 'bientot/structure', icone: 'structure', titre: 'Ajouter une structure', texte: "Une nouvelle passerelle pour l'annuaire et la carte." },
-  { route: 'bientot/contact', icone: 'contact', titre: 'Noter un contact entreprise', texte: 'Un échange, une relance à prévoir.' },
+  { route: 'prospection?nouveau=1', icone: 'contact', titre: 'Ajouter un contact', texte: 'Entreprise, partenaire, logement : une relance à prévoir.' },
   { route: 'bientot/sigles', icone: 'loupe', titre: 'Chercher un sigle', texte: 'Retrouver un sigle et son sens en un instant.' }
 ];
 

@@ -7,6 +7,7 @@ import { COUVERTURE } from '../lib/couverture.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { ETIQUETTES, lienTheme, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
+import { clesSuivies, htmlBoutonSuivre, suivreDepuisCarte, typeDeStructure } from '../lib/suivi.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -22,7 +23,9 @@ export function vueCarte(ref, params = {}) {
   const communesTriees = [...ref.communes].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   // mode : null (fiche ou zone), 'edition', 'retrait', 'retirees'
   // liste : { titre, aide, ids } pour les pastilles regroupées et le point en mer
-  const etat = { bassin: ORDRE.includes(params.bassin) ? params.bassin : null, etiquettes: new Set(), selection: null, liste: null, mode: null, message: '', erreur: '', enCours: false, masques: new Set(TYPES_MASQUES_PAR_DEFAUT) };
+  const etat = { bassin: ORDRE.includes(params.bassin) ? params.bassin : null, etiquettes: new Set(), selection: null, liste: null, mode: null, message: '', erreur: '', enCours: false, masques: new Set(TYPES_MASQUES_PAR_DEFAUT),
+    // Suivi de la prospection : structures déjà suivies (page Prospection).
+    suivis: new Map(), erreurSuivi: '', ajoutSuivi: false };
 
   const parEtiquette = (k) => ref.structures.filter((s) => (s.etiquettes || []).includes(k)).length;
   // Étiquettes choisies : on garde les structures qui en ont au moins une (aucune choisie = toutes).
@@ -115,6 +118,7 @@ export function vueCarte(ref, params = {}) {
       <div class="rubrique rubrique-contacts"><strong>Contacts d'accueil</strong>${coord || '<span>[à venir]</span>'}</div>
       <p class="petite-note">${source}</p>
       <div class="fiche-actions">
+        ${htmlBoutonSuivre(etat.suivis.get(s.id), etat.erreurSuivi, etat.ajoutSuivi)}
         <a class="bouton" href="#/bientot/passerelles">Voir la fiche complète</a>
         <button type="button" class="bouton bouton-secondaire" data-action="modifier">Modifier</button>
         <button type="button" class="bouton bouton-danger bouton-petit" data-action="retirer">N'existe plus</button>
@@ -278,7 +282,7 @@ export function vueCarte(ref, params = {}) {
 
       function ouvrir(changements) {
         if (trajet && (changements.selection || changements.liste || changements.mode)) trajet.fermer();
-        Object.assign(etat, { mode: null, message: '', erreur: '', enCours: false }, changements);
+        Object.assign(etat, { mode: null, message: '', erreur: '', enCours: false, erreurSuivi: '' }, changements);
         maj();
         fiche.scrollTop = 0; // chaque nouveau contenu du panneau s'ouvre en haut
       }
@@ -396,6 +400,7 @@ export function vueCarte(ref, params = {}) {
         const a = e.target.closest('[data-action]');
         if (!a) return;
         const action = a.dataset.action;
+        if (action === 'suivre') return suivre();
         if (action === 'fermer') {
           if (etat.mode && etat.selection) return ouvrir({});
           if (etat.selection && etat.liste) return ouvrir({ selection: null });
@@ -432,7 +437,21 @@ export function vueCarte(ref, params = {}) {
         }
       });
       maj();
+      let fini = false;
+      clesSuivies().then((c) => { etat.suivis = c.structure; if (!fini && etat.selection) maj(); }).catch(() => {});
+      // « Suivre » : ajoute la structure ouverte au suivi de la prospection.
+      async function suivre() {
+        const s = trouver(etat.selection);
+        if (!s || etat.ajoutSuivi) return;
+        Object.assign(etat, { ajoutSuivi: true, erreurSuivi: '' }); maj();
+        try {
+          etat.suivis.set(s.id, await suivreDepuisCarte({ type_contact: typeDeStructure(s), structure_id: s.id, nom: s.nom, commune_insee: s.commune_insee, secteur: s.categorie || null }));
+        } catch (e) { etat.erreurSuivi = e.message; }
+        etat.ajoutSuivi = false;
+        if (!fini) maj();
+      }
       return () => {
+        fini = true;
         racine.removeEventListener('click', surClic); racine.removeEventListener('submit', surEnvoi);
         trajet.detruire();
         plein.detruire();

@@ -1,4 +1,4 @@
-// Carte, thème « Emploi » (entrée « Prospection » du menu) : entreprises de l'Aude (base Sirene),
+// Carte, thème « Emploi » (le suivi des contacts est dans la page Prospection, src/views/suivi.js) : entreprises de l'Aude (base Sirene),
 // structures d'insertion par l'activité économique et métiers qui recrutent (BMO).
 // Rien n'est affiché tant qu'on n'a pas choisi un secteur, une commune ou un nom.
 import { icon, TYPES } from '../lib/icons.js';
@@ -9,6 +9,7 @@ import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone } from '../lib/trajet.js';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { lienTheme, estSiae, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
+import { clesSuivies, htmlBoutonSuivre, suivreDepuisCarte, typeDeStructure } from '../lib/suivi.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
 const MOBILE = () => window.matchMedia('(max-width: 760px)').matches;
@@ -57,7 +58,9 @@ export function vueProspection(ref, params = {}) {
     metier: metiersBmo.has(params.metier) ? params.metier : '', liens: null, renseignees: new Set(), coordonnees: new Map(),
     edition: null, enregistrement: false, effacer: false, erreurCoord: '',
     structures: false, siae: params.siae === '1', resultats: null, total: 0, recherche: 0, chargement: false, erreur: '',
-    selection: null, liste: null, affichees: PAR_PAGE, naf: null, comptes: null
+    selection: null, liste: null, affichees: PAR_PAGE, naf: null, comptes: null,
+    // Suivi de la prospection (page Prospection) : contacts déjà suivis, par SIRET et par structure.
+    suivis: { siret: new Map(), structure: new Map() }, erreurSuivi: '', ajoutSuivi: false
   };
 
   const nbSiae = ref.structures.filter(estSiae).length;
@@ -123,7 +126,7 @@ export function vueProspection(ref, params = {}) {
   function htmlAccueil() {
     const c = etat.comptes;
     return `
-      <span class="sur-titre">Prospection</span>
+      <span class="sur-titre">Thème Emploi</span>
       <h2>Trouver des entreprises</h2>
       ${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : ''}
       <p class="aide">Choisissez un secteur, une commune ou tapez un nom : les entreprises s'affichent alors sur la carte et dans la liste.</p>
@@ -177,6 +180,7 @@ export function vueProspection(ref, params = {}) {
       </div>
       <p class="petite-note">Source : base Sirene (INSEE)${e.date_maj_sirene ? `, mise à jour du ${esc(dateFr(e.date_maj_sirene))}` : ''}. SIRET ${esc(e.siret)}.</p>
       <div class="fiche-actions">
+        ${htmlBoutonSuivre(etat.suivis.siret.get(e.siret), etat.erreurSuivi, etat.ajoutSuivi)}
         ${etat.liste ? '<button type="button" class="bouton bouton-secondaire" data-action="retour-liste">Retour à la liste</button>' : ''}
       </div>`;
   }
@@ -251,7 +255,8 @@ export function vueProspection(ref, params = {}) {
       <div class="rubrique rubrique-contacts"><strong>Contacts d'accueil</strong>${[s.adresse, s.telephone_accueil, s.email_accueil].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('') || '<span>[à venir]</span>'}</div>
       <p class="petite-note">Pour corriger cette fiche, ouvrez-la dans le thème Structures.</p>
       <div class="fiche-actions">
-        <a class="bouton" href="${lienTheme('structures', etat.bassin)}">Thème Structures</a>
+        ${htmlBoutonSuivre(etat.suivis.structure.get(s.id), etat.erreurSuivi, etat.ajoutSuivi)}
+        <a class="bouton bouton-secondaire" href="${lienTheme('structures', etat.bassin)}">Thème Structures</a>
         ${etat.liste ? '<button type="button" class="bouton bouton-secondaire" data-action="retour-liste">Retour à la liste</button>' : ''}
       </div>`;
   }
@@ -343,7 +348,7 @@ export function vueProspection(ref, params = {}) {
 
       function ouvrir(ch) {
         if (trajet && (ch.selection || ch.liste)) trajet.fermer();
-        if ('selection' in ch && ch.selection !== etat.selection) Object.assign(etat, { edition: null, effacer: false, erreurCoord: '' });
+        if ('selection' in ch && ch.selection !== etat.selection) Object.assign(etat, { edition: null, effacer: false, erreurCoord: '', erreurSuivi: '' });
         Object.assign(etat, ch);
         maj();
         fiche.scrollTop = 0;
@@ -463,6 +468,7 @@ export function vueProspection(ref, params = {}) {
           if (point) trajet.verifierVers(point, `${en.nom}${ville ? `, ${ville}` : ''}${en.lat == null ? ' (centre de la commune)' : ''}`);
           return;
         }
+        if (action === 'suivre') return suivre();
         if (action === 'plus') { etat.affichees += PAR_PAGE; return maj(); }
         if (action === 'coord-modifier') { Object.assign(etat, { edition: etat.selection, effacer: false, erreurCoord: '', brouillon: null }); maj(); fiche.querySelector('input')?.focus(); return; }
         if (action === 'coord-annuler') { Object.assign(etat, { edition: null, erreurCoord: '', brouillon: null }); return maj(); }
@@ -482,6 +488,21 @@ export function vueProspection(ref, params = {}) {
           basculerFiltres(racine, filtres);
         }
       };
+      // « Suivre » : ajoute l'entreprise ou la structure ouverte au suivi de la prospection.
+      async function suivre() {
+        const en = entreprise(etat.selection);
+        const st = en ? null : structure(etat.selection);
+        if ((!en && !st) || etat.ajoutSuivi) return;
+        Object.assign(etat, { ajoutSuivi: true, erreurSuivi: '' }); maj();
+        try {
+          const l = en
+            ? await suivreDepuisCarte({ type_contact: 'entreprise', siret: en.siret, nom: en.nom, commune_insee: en.commune_insee, secteur: libelleNaf(en.naf) || null })
+            : await suivreDepuisCarte({ type_contact: typeDeStructure(st), structure_id: st.id, nom: st.nom, commune_insee: st.commune_insee, secteur: st.categorie || null });
+          if (en) etat.suivis.siret.set(en.siret, l); else etat.suivis.structure.set(st.id, l);
+        } catch (e) { etat.erreurSuivi = e.message; }
+        etat.ajoutSuivi = false;
+        if (!detruit) maj();
+      }
       const surChangement = (e) => {
         const f = e.target;
         if (!form.contains(f)) return; // les champs de la fiche ne relancent pas la recherche
@@ -541,6 +562,7 @@ export function vueProspection(ref, params = {}) {
         .catch((e) => { etat.erreur = `Lien métiers indisponible : ${e.message}. Le script 11 a-t-il été lancé ?`; if (!detruit) maj(); });
       siretsRenseignes().then((s) => { etat.renseignees = s; if (!detruit && etat.resultats) { carte.entreprises(etat.resultats, s); maj(); } })
         .catch(() => {});
+      clesSuivies().then((c) => { etat.suivis = c; if (!detruit && etat.selection) maj(); }).catch(() => {});
       compterEntreprises().then((c) => { etat.comptes = c; if (!detruit && !criteres()) maj(); })
         .catch(() => { etat.comptes = { lot1: 0, lot2: 0 }; if (!detruit) maj(); });
 

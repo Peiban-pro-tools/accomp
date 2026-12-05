@@ -6,6 +6,7 @@ import { vueAccueil } from './views/accueil.js';
 import { vueCarte } from './views/carte.js';
 import { vueProspection } from './views/prospection.js';
 import { vueLogement } from './views/logement.js';
+import { vueSuivi } from './views/suivi.js';
 import { themeValide } from './lib/themes.js';
 import { installerFeuilles } from './lib/feuille-mobile.js';
 import { vueBientot, vuePlus, vueConnexion, vueMessage } from './views/autres.js';
@@ -54,8 +55,11 @@ async function afficher() {
     else if (theme === 'logement') { vue = vueLogement(ref, params); titre('Carte · Logement'); }
     else { vue = vueCarte(ref, params); titre('Carte · Structures'); }
   }
-  // Ancienne adresse de la Prospection : même page, thème « Emploi » de la carte.
-  else if (chemin === 'prospection') { location.replace(`#/carte?${new URLSearchParams({ ...params, theme: 'emploi' })}`); return; }
+  else if (chemin === 'prospection') {
+    // Anciens liens (métier, bassin, structures d'insertion) : thème « Emploi » de la carte.
+    if ((params.metier || params.siae || params.bassin) && !params.id && !params.nouveau) { location.replace(`#/carte?${new URLSearchParams({ ...params, theme: 'emploi' })}`); return; }
+    vue = vueSuivi(ref, params); titre('Prospection');
+  }
   else if (chemin === 'plus') { vue = vuePlus(); titre('Plus'); }
   else if (chemin.startsWith('bientot/')) { vue = vueBientot(chemin.slice(8), q); titre('Bientôt disponible'); }
   else { location.hash = '#/accueil'; return; }
