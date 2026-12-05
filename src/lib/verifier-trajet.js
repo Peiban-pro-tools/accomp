@@ -8,7 +8,9 @@ import { barreOutils, chargerTransports } from './transports.js';
 import * as H from './horaires.js';
 import { feuilleReduite } from './feuille-mobile.js';
 import { morceauTrace, routeIGN, communesTraversees } from './trace-itineraire.js';
-import { MOYENS, reseauDuJour, verifier, distanceKm, DETOUR, ACCES_DEFAUT, LONG_QUOTIDIEN, estTrain } from './moteur-trajet.js';
+import { MOYENS, reseauDuJour, verifier, distanceKm, DETOUR, ACCES_DEFAUT, estTrain } from './moteur-trajet.js';
+import { JOURS, JOURS_COURTS, calculerSemaine, usageSemaine, erreursPlages, verdictDirect, SEMAINES_PAR_MOIS } from './semaine-trajet.js';
+import { coutSolution, HYPOTHESES_DEFAUT, PART_EMPLOYEUR, TARIFS, euros } from './couts-trajet.js';
 
 const GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
 const ORDRE_MOYENS = ['pied', 'velo', 'trottinette', 'scooter50', 'scooter125', 'voiture', 'tc'];
@@ -25,7 +27,14 @@ const memoire = {
   epure: true, // carte épurée pendant la vérification : pastilles des structures, entreprises, logements cachées
   communes: null, // communes traversées par la solution affichée sur la carte
   // Affichage des résultats : famille ouverte ('tc' | 'hybride' | 'directs'), solution détaillée, solution sur la carte.
-  resultat: null, famille: null, detail: null, surCarte: null
+  resultat: null, famille: null, detail: null, surCarte: null,
+  onglet: 'trajet', // 'trajet' (un trajet) | 'semaine' (lot B : la semaine et les coûts)
+  semaine: {
+    lundi: null, memes: true, rentre: false,
+    jours: Array.from({ length: 7 }, (_, i) => ({ travaille: i < 5, plages: [{ debut: '08:00', fin: '17:00' }] })),
+    resultat: null, ouvert: null // ouvert : { cle, j } = case du tableau dont le détail est affiché
+  },
+  hyp: { ...HYPOTHESES_DEFAUT, conso: { ...HYPOTHESES_DEFAUT.conso } }, hypOuvert: false
 };
 
 const minutes = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
@@ -94,7 +103,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
   zoneCarte.appendChild(panneau);
 
   if (!memoire.date) memoire.date = H.aujourdhui();
-  const etat = { ouvert: false, edition: null, choixPoint: null, adresses: { maison: null, travail: null }, calcul: false, erreur: '', idxH: null, jeton: 0 };
+  const etat = { ouvert: false, edition: null, choixPoint: null, adresses: { maison: null, travail: null }, calcul: false, erreur: '', idxH: null, jeton: 0, calculSemaine: null, erreurSemaine: '', jetonSemaine: 0 };
   let detruit = false;
   H.chargerIndex().then((i) => { etat.idxH = i; if (!detruit && etat.ouvert) maj(); }).catch(() => {});
 
@@ -171,11 +180,15 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       <span class="poignee" aria-hidden="true"></span>
       <div class="fiche-haut"><span class="sur-titre">Vérifier un trajet</span><button type="button" class="bouton-fermer" data-v="fermer" aria-label="Fermer la vérification de trajet">${icon('fermer', 16)}</button></div>
       <h2>Est-ce faisable avec ses moyens&nbsp;?</h2>
+      <div class="onglets-verif" role="tablist" aria-label="Un trajet ou toute la semaine">
+        <button type="button" role="tab" data-v="onglet" data-onglet="trajet" aria-selected="${memoire.onglet === 'trajet'}">Un trajet</button>
+        <button type="button" role="tab" data-v="onglet" data-onglet="semaine" aria-selected="${memoire.onglet === 'semaine'}">La semaine</button>
+      </div>
       <label class="case-epuree"><input type="checkbox" data-epure${memoire.epure ? ' checked' : ''}>Cacher les pastilles de la carte (structures, entreprises, logements)</label>
       ${blocLieu('maison')}
       ${blocLieu('travail')}
       <datalist id="verif-communes">${nomsCommunes.map((c) => `<option value="${esc(c.nom)}">`).join('')}</datalist>
-      ${blocJour()}
+      ${memoire.onglet === 'semaine' ? htmlOngletSemaine() : `${blocJour()}
       <div class="rubrique"><strong>Trajet</strong>
         <div class="ligne-pilules">
           <button type="button" class="pilule pilule-zoom" data-v="sens" data-sens="aller" aria-pressed="${aller}">Aller au travail</button>
@@ -186,7 +199,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       ${blocMoyens()}
       ${blocReglages()}
       <button type="button" class="bouton bouton-verifier-trajet" data-v="verifier">Vérifier</button>
-      <div class="resultat-verif" aria-live="polite">${htmlResultat()}</div>`;
+      <div class="resultat-verif" aria-live="polite">${htmlResultat()}</div>`}`;
   }
 
   // ------------------------------------------------------------ Résultats
@@ -224,12 +237,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
   const VERDICTS = { vert: 'Faisable', orange: 'Faisable avec contraintes', rouge: 'Pas faisable', gris: 'Non testé' };
   const pointVerdict = (v) => `<span class="point-verdict point-${v}" role="img" aria-label="${VERDICTS[v]}" title="${VERDICTS[v]}"></span>`;
   const verdictSolution = (s) => (s.contraintes.length ? 'orange' : 'vert');
-  // À pied, à vélo, en trottinette : plus d'1 h = long, plus de 2 h = pas réaliste chaque jour ;
-  // en voiture ou en scooter : plus d'1 h 30 = long.
-  const verdictDirect = (d) => {
-    if (['voiture', 'scooter125', 'scooter50'].includes(d.moyen)) return d.min > LONG_QUOTIDIEN * 1.5 ? 'orange' : 'vert';
-    return d.min > LONG_QUOTIDIEN * 2 ? 'rouge' : d.min > LONG_QUOTIDIEN ? 'orange' : 'vert';
-  };
+  // Verdict des trajets directs : voir semaine-trajet.js (mêmes règles pour un trajet et pour la semaine).
 
   // Icônes des moyens d'une solution : accès au premier arrêt, puis chaque car, bus ou train.
   function iconesSolution(s) {
@@ -394,6 +402,304 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       </details>`;
   }
 
+  // ------------------------------------------------------------ La semaine (lot B)
+
+  const dateDe = (lundi, j) => H.ajouterJours(lundi, j);
+  const jourSemaine = (iso) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7; // 0 = lundi
+  const hhmmTexte = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+
+  // Lundis proposés : de la semaine en cours (ou de la suivante le week-end) jusqu'à la fin des horaires publiés.
+  function lundisPossibles() {
+    const auj = H.aujourdhui();
+    const js = jourSemaine(auj);
+    let l = js >= 5 ? H.ajouterJours(auj, 7 - js) : H.ajouterJours(auj, -js);
+    const idx = etat.idxH;
+    if (idx) while (H.ajouterJours(l, 6) < idx.base) l = H.ajouterJours(l, 7);
+    const fin = idx ? Object.values(idx.fin).sort().pop() : H.ajouterJours(l, 56);
+    const liste = [];
+    while (liste.length < 10 && l <= fin) { liste.push(l); l = H.ajouterJours(l, 7); }
+    return liste.length ? liste : [l];
+  }
+
+  // Jours réellement calculés : si « mêmes horaires », mardi à vendredi recopient le lundi.
+  function joursEffectifs() {
+    const S = memoire.semaine;
+    return S.jours.map((j, i) => {
+      const src = S.memes && i < 5 ? S.jours[0] : j;
+      return { date: dateDe(S.lundi, i), travaille: src.travaille, plages: src.plages.map((p) => ({ ...p })) };
+    });
+  }
+
+  function erreursPlanning() {
+    const S = memoire.semaine;
+    const err = [];
+    const lignes = S.memes ? [[0, 'Lundi à vendredi'], [5, 'Samedi'], [6, 'Dimanche']] : JOURS.map((n, i) => [i, n]);
+    for (const [i, nom] of lignes) {
+      if (!S.jours[i].travaille) continue;
+      for (const e of erreursPlages(S.jours[i].plages)) err.push(`${nom} : ${e}`);
+    }
+    if (!joursEffectifs().some((j) => j.travaille)) err.push('Aucun jour travaillé.');
+    return err;
+  }
+
+  function ligneJourPlanning(i, nom) {
+    const j = memoire.semaine.jours[i];
+    const plages = j.travaille ? `<span class="plages-jour">${j.plages.map((p, k) => `<span class="plage">
+        <input type="time" step="300" data-s="debut" data-j="${i}" data-k="${k}" value="${esc(p.debut)}" aria-label="${esc(nom)}, plage ${k + 1} : début">
+        <span aria-hidden="true">–</span>
+        <input type="time" step="300" data-s="fin" data-j="${i}" data-k="${k}" value="${esc(p.fin)}" aria-label="${esc(nom)}, plage ${k + 1} : fin">
+        ${k === 1 ? `<button type="button" class="bouton-retirer-plage" data-v="plage-suppr" data-j="${i}" aria-label="Retirer la 2e plage (${esc(nom)})">${icon('fermer', 14)}</button>` : ''}
+      </span>`).join('')}
+      ${j.plages.length < 2 ? `<button type="button" class="lien-changer" data-v="plage-ajout" data-j="${i}">+ Ajouter une 2e plage</button>` : ''}</span>` : '';
+    return `<li class="jour-planning">
+      <span class="nom-jour">${esc(nom)}</span>
+      <span class="ligne-pilules">
+        <button type="button" class="pilule pilule-zoom" data-v="travaille" data-j="${i}" data-t="1" aria-pressed="${j.travaille}">Travaille</button>
+        <button type="button" class="pilule pilule-zoom" data-v="travaille" data-j="${i}" data-t="0" aria-pressed="${!j.travaille}">Repos</button>
+      </span>
+      ${plages}
+    </li>`;
+  }
+
+  function blocPlanning() {
+    const S = memoire.semaine;
+    const lundis = lundisPossibles();
+    if (!S.lundi || !lundis.includes(S.lundi)) S.lundi = lundis[0];
+    const idx = etat.idxH;
+    const notes = [];
+    for (let i = 0; i < 7; i++) {
+      const d = dateDe(S.lundi, i);
+      if (H.estFerie(d)) notes.push(`${JOURS[i].toLowerCase()} férié`);
+    }
+    if (idx && [0, 4].some((i) => H.estVacances(dateDe(S.lundi, i), idx))) notes.push('vacances scolaires (horaires de vacances)');
+    const lignes = S.memes ? [[0, 'Lundi → vendredi'], [5, 'Samedi'], [6, 'Dimanche']] : JOURS.map((n, i) => [i, n]);
+    const deuxPlages = joursEffectifs().some((j) => j.travaille && j.plages.length === 2);
+    const err = erreursPlanning();
+    return `<div class="rubrique rubrique-semaine"><strong>Horaires de travail</strong>
+      <label class="champ-semaine">Semaine du <select data-s="lundi">${lundis.map((l) => `<option value="${l}"${l === S.lundi ? ' selected' : ''}>${esc(H.dateLongue(l))}</option>`).join('')}</select></label>
+      ${notes.length ? `<p class="petite-note">Cette semaine : ${esc(notes.join(' · '))}.</p>` : ''}
+      <label class="case-epuree"><input type="checkbox" data-s="memes"${S.memes ? ' checked' : ''}>Mêmes horaires du lundi au vendredi</label>
+      <ul class="planning-semaine">${lignes.map(([i, nom]) => ligneJourPlanning(i, nom)).join('')}</ul>
+      ${deuxPlages ? `<label class="case-epuree"><input type="checkbox" data-s="rentre"${S.rentre ? ' checked' : ''}>Rentre chez elle pendant la coupure</label>
+        <p class="petite-note">Sinon, elle reste sur place : un aller le matin, un retour le soir.</p>` : ''}
+      <ul class="erreurs-planning" aria-live="polite">${err.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+    </div>`;
+  }
+
+  function htmlOngletSemaine() {
+    return `${blocPlanning()}
+      ${blocMoyens()}
+      ${blocReglages()}
+      <button type="button" class="bouton bouton-verifier-trajet" data-v="verifier-semaine">Vérifier la semaine</button>
+      <div class="resultat-verif resultat-semaine" aria-live="polite">${htmlResultatSemaine()}</div>`;
+  }
+
+  const FAMILLE_COURTE = { tc: 'Transports en commun', hybride: 'Hybride', directs: 'Sans transport en commun' };
+  function libelleLigne(l) {
+    if (l.famille === 'tc') return 'Transports en commun (à pied jusqu\'aux arrêts)';
+    if (l.famille === 'hybride') return libelleProfil(l.profil);
+    return MOYENS[l.moyen].libelle;
+  }
+
+  function htmlTableauSemaine(res) {
+    const S = memoire.semaine;
+    const tete = res.jours.map((j, i) => {
+      const n = Number(j.date.slice(8));
+      const ferie = H.estFerie(j.date);
+      return `<th scope="col" title="${esc(H.dateLongue(j.date))}${ferie ? ' (férié)' : ''}"><abbr title="${JOURS[i]}">${JOURS_COURTS[i]}</abbr><small>${n}${ferie ? '*' : ''}</small></th>`;
+    }).join('');
+    // Le nom de chaque solution sur sa propre ligne, ses 7 points dessous (le panneau est étroit).
+    const corps = res.lignes.map((l) => `<tr class="ligne-${l.famille} titre-solution">
+      <th colspan="7" scope="colgroup"><span class="nom-solution"><span class="barre-famille" title="${FAMILLE_COURTE[l.famille]}"></span>${esc(libelleLigne(l))}</span></th></tr>
+    <tr class="ligne-${l.famille} points-solution">
+      ${l.jours.map((v, j) => {
+        if (v === null) return '<td class="repos"><span aria-label="Repos">–</span></td>';
+        const actif = S.ouvert && S.ouvert.cle === l.cle && S.ouvert.j === j;
+        return `<td><button type="button" class="case-jour" data-v="jour-semaine" data-cle="${esc(l.cle)}" data-j="${j}" aria-pressed="${Boolean(actif)}" aria-label="${esc(libelleLigne(l))}, ${JOURS[j]} : ${VERDICTS[v]}">${pointVerdict(v)}</button></td>`;
+      }).join('')}
+    </tr>`).join('');
+    return `<div class="defile-tableau"><table class="tableau-semaine">
+      <thead><tr>${tete}</tr></thead>
+      <tbody>${corps}</tbody>
+    </table></div>`;
+  }
+
+  // Détail d'une case : chaque trajet du jour avec la solution retenue.
+  function htmlDetailJour(res) {
+    const S = memoire.semaine;
+    if (!S.ouvert) return '';
+    const l = res.lignes.find((x) => x.cle === S.ouvert.cle);
+    const jour = res.jours[S.ouvert.j];
+    if (!l || !jour || jour.repos) return '';
+    const items = jour.trajets.map((t, k) => {
+      const x = t.parLigne[l.cle];
+      const titre = t.sens === 'aller' ? `Aller : arriver au travail à ${heureTexte(t.heure)}` : `Retour : quitter le travail à ${heureTexte(t.heure)}`;
+      let corps = '';
+      if (x.s) {
+        const s = x.s;
+        corps = `<span class="trajet-jour-heures">Départ <b>${heureTexte(s.depart, Math.floor)}</b> → arrivée <b>${heureTexte(s.arrivee, Math.ceil)}</b> · ${duree(s.arrivee - s.depart)} ${iconesSolution(s)}</span>
+          ${s.contraintes.length ? `<ul class="contraintes">${s.contraintes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`;
+      } else if (x.d) {
+        corps = `<span class="trajet-jour-heures">Départ <b>${heureTexte(x.d.depart, Math.floor)}</b> → arrivée <b>${heureTexte(x.d.arrivee, Math.ceil)}</b> · ${duree(x.d.min)} · environ ${km(x.d.km)} (estimation)</span>`;
+      }
+      const raisons = x.raisons?.length ? `<ul class="raisons">${x.raisons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '';
+      const ouvrir = x.s || x.d
+        ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-v="ouvrir-trajet" data-k="${k}">Voir le détail et la carte</button>` : '';
+      return `<li class="trajet-jour">${pointVerdict(x.v)}<span class="trajet-jour-texte"><b>${esc(titre)}</b>${corps}${raisons}${ouvrir}</span></li>`;
+    }).join('');
+    return `<div class="detail-jour famille-${l.famille}">
+      <div class="detail-jour-haut"><strong>${esc(H.dateLongue(jour.date))} · ${esc(libelleLigne(l))}</strong>
+        <button type="button" class="bouton-fermer" data-v="fermer-jour" aria-label="Fermer le détail du jour">${icon('fermer', 14)}</button></div>
+      <ol class="trajets-jour">${items}</ol>
+      ${l.famille === 'hybride' ? '<p class="petite-note">Le détail s\'ouvre dans « Un trajet », qui peut y proposer un autre arrêt au retour ; ici, le retour part toujours de l\'arrêt où le véhicule a été laissé le matin.</p>' : ''}
+    </div>`;
+  }
+  
+  // Coûts : un tableau (cartes sur téléphone), le détail des calculs, les hypothèses modifiables.
+  function htmlCouts(res) {
+    const h = memoire.hyp;
+    const lignes = res.lignes.map((l) => ({ l, u: usageSemaine(res, l.cle) })).map((x) => ({ ...x, c: coutSolution(x.u, x.l, h) }));
+    const pct = (x) => `${(Math.round(x * 1000) / 10).toLocaleString('fr-FR')} %`;
+    const rangs = lignes.map(({ l, u, c }) => {
+      const nom = `<th scope="row"><span class="nom-solution"><span class="barre-famille"></span>${esc(libelleLigne(l))}</span></th>`;
+      if (c.rien) return `<tr class="ligne-${l.famille}">${nom}<td colspan="5" data-label="Coût">Pas faisable cette semaine.</td></tr>`;
+      const gratuit = !c.postes.length && !c.manque.length;
+      const incomplet = c.manque.length > 0;
+      const titres = gratuit ? 'Aucun frais de transport' : c.postes.map((p) => `${esc(p.nom)} : ${esc(p.titre.charAt(0).toLowerCase() + p.titre.slice(1))}`).join('<br>') + (incomplet ? `${c.postes.length ? '<br>' : ''}<em>Prix du train à saisir</em>` : '');
+      const jours = l.jours.filter((v) => v !== null);
+      const aucunJour = jours.every((v) => v === 'rouge');
+      const partiel = u.joursPasFaisables ? `<small class="alerte-cout">${aucunJour ? 'Aucun jour entièrement faisable' : 'Pas faisable tous les jours'} : trajets faisables seulement</small>` : '';
+      const plus = incomplet ? ' + train' : '';
+      return `<tr class="ligne-${l.famille}">${nom}
+        <td data-label="Par semaine"><span>${euros(c.semaine)}${plus}</span></td>
+        <td data-label="Par mois"><span>${euros(c.mois)}${plus}${partiel}</span></td>
+        <td data-label="Titre retenu"><span>${titres}</span></td>
+        <td data-label="Après l'employeur"><span>${euros(c.reste)}${plus} par mois${c.employeur > 0 ? `<small>employeur : ${euros(c.employeur)}</small>` : ''}</span></td>
+        <td data-label="Part du salaire"><span>${h.salaire > 0 ? `${pct(c.reste / h.salaire)}${plus ? ' (sans le train)' : ''}` : '—'}</span></td>
+      </tr>`;
+    }).join('');
+    const details = lignes.filter(({ c }) => !c.rien && (c.postes.length || c.manque.length || c.notes.length)).map(({ l, c }) => `<li><strong>${esc(libelleLigne(l))}</strong><ul>
+      ${c.postes.map((p) => `<li>${esc(p.libelle)} : ${esc(p.titre)} = ${euros(p.mois)} par mois${p.employeur > 0 ? ` (dont ${euros(p.employeur)} pour l'employeur)` : ''}</li>`).join('')}
+      ${c.manque.map((m) => `<li>${esc(m)}</li>`).join('')}
+      ${c.notes.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></li>`).join('');
+    return `<div class="defile-tableau"><table class="tableau-couts">
+        <thead><tr><th scope="col">Solution</th><th scope="col">Par semaine</th><th scope="col">Par mois</th><th scope="col">Titre retenu</th><th scope="col">Après l'employeur</th><th scope="col">Part du salaire</th></tr></thead>
+        <tbody>${rangs}</tbody></table></div>
+      ${details ? `<details class="note-horaires"><summary>Détail des calculs</summary><ul class="detail-couts">${details}</ul></details>` : ''}`;
+  }
+
+  function htmlHypotheses(res) {
+    const h = memoire.hyp;
+    const moyens = res.moyens;
+    const champ = (cle, lib, val, { suffixe = '€', pas = '0.01', aide = '' } = {}) => `<label class="champ-hyp"><span>${lib}${aide ? `<small>${aide}</small>` : ''}</span>
+      <span class="champ-unite"><input type="number" inputmode="decimal" min="0" step="${pas}" data-h="${cle}" value="${val ?? ''}"><span>${suffixe}</span></span></label>`;
+    const train = res.lignes.some((l) => usageSemaine(res, l.cle).parReseau.train);
+    const vehicules = ['voiture', 'scooter125', 'scooter50'].filter((m) => moyens.has(m));
+    return `<details class="reglages-verif hypotheses-couts"${memoire.hypOuvert ? ' open' : ''}><summary>Hypothèses de calcul</summary>
+      <label class="case-epuree"><input type="checkbox" data-h="jeune"${h.jeune ? ' checked' : ''}>Moins de 26 ans (tarifs jeunes)</label>
+      ${champ('salaire', 'Salaire net par mois (facultatif)', h.salaire, { pas: '1' })}
+      ${train ? `${champ('trainAller', 'Train : prix d\'un aller', h.trainAller, { aide: 'Simulateur : ter.sncf.com/occitanie' })}
+        ${champ('trainAbo', 'Train : abonnement mensuel (si connu)', h.trainAbo)}` : ''}
+      ${vehicules.length ? `${champ('prixLitre', 'Prix du litre de carburant', h.prixLitre, { aide: 'Environ 2 € dans l\'Aude fin novembre 2026 ; à jour sur prix-carburants.gouv.fr' })}
+        ${vehicules.map((m) => champ(`conso.${m}`, `Consommation : ${MOYENS[m].libelle.toLowerCase()}`, h.conso[m], { suffixe: 'L/100 km', pas: '0.1' })).join('')}
+        <label class="case-epuree"><input type="checkbox" data-h="complet"${h.complet ? ' checked' : ''}>Coût complet (barème kilométrique : carburant, assurance, entretien, usure)</label>
+        ${h.complet && moyens.has('voiture') ? `<label class="champ-hyp"><span>Puissance de la voiture</span><select data-h="cv">${[3, 4, 5, 6, 7].map((v) => `<option value="${v}"${h.cv === v ? ' selected' : ''}>${v === 3 ? '3 CV et moins' : v === 7 ? '7 CV et plus' : `${v} CV`}</option>`).join('')}</select></label>` : ''}
+        ${champ('stationnement', 'Stationnement, s\'il est payant (facultatif)', h.stationnement, { suffixe: '€ / mois', aide: 'Voiture ou scooter garé près du travail' })}` : ''}
+      <p class="petite-note">Mois = ${String(Math.round(SEMAINES_PAR_MOIS * 100) / 100).replace('.', ',')} semaines (52 ÷ 12), jours fériés non retirés. Un titre par réseau et par trajet, correspondances comprises (car liO : correspondance gratuite dans les 2 heures ; Citibus : à vérifier). Titre retenu : le moins cher pour la personne, sans engagement d'un an, une fois déduits les ${Math.round(PART_EMPLOYEUR * 100)} % de l'employeur sur les abonnements (les tickets ne sont pas remboursés). Distances estimées : vol d'oiseau × 1,3. Barème kilométrique 2026 (service-public.fr, 9 avril 2026). Tarifs : ${esc(Object.values(TARIFS).map((t) => t.source).join(' ; '))}.</p>
+    </details>`;
+  }
+
+  function htmlAides() {
+    const aides = [
+      ['Employeur', 'Prise en charge obligatoire de 50 % des abonnements de transport public pour le trajet domicile-travail ; les tickets à l\'unité ne sont pas remboursés.', 'service-public.fr, fiche F37900'],
+      ['SolidariO\' (train liO)', 'Pour les bénéficiaires d\'une protection internationale pendant 2 ans après l\'ouverture des droits (et d\'autres publics : demandeurs d\'emploi, RSA…) : 20 trajets gratuits valables 6 mois, puis 75 % de réduction. Demande en ligne, par courrier ou en point d\'accueil.', 'ter.sncf.com/occitanie, carte solidaire'],
+      ['CitiMobil (Citibus, Grand Narbonne)', 'Gratuit sous conditions pour des demandeurs d\'emploi et allocataires du RSA ; coupons à retirer du 5 au 15 du mois.', 'citibus.fr, titres et tarifs'],
+      ['Pass Solidarité (RTCA, Carcassonne Agglo)', 'Gratuit, hors frais de dossier ; conditions à vérifier auprès de l\'agence de la mobilité.', 'carcassonne-agglo.fr'],
+      ['Formule +=0 (12 à 26 ans, appli FAIRTIQ)', 'Trains et cars liO : gratuit à partir de 11 trajets dans le mois.', 'ter.sncf.com/occitanie'],
+      ['France Travail, aide à la mobilité', 'Pour une reprise d\'emploi : frais de déplacement pris en charge 1 mois au plus, sur justificatifs ; conditions de distance à vérifier.', 'service-public.fr, fiche F1640'],
+      ['Plateforme mobilité du Département de l\'Aude', 'Existence et contacts à vérifier.', '']
+    ];
+    return `<aside class="aides-trajet"><strong>Aides possibles (à vérifier avec la personne)</strong>
+      <p class="petite-note">L'outil ne calcule pas les droits : il signale les pistes.</p>
+      <ul>${aides.map(([t, d, s]) => `<li><b>${esc(t)}</b> : ${esc(d)}${s ? ` <small>Source : ${esc(s)}.</small>` : ''}</li>`).join('')}</ul>
+    </aside>`;
+  }
+
+  function htmlResultatSemaine() {
+    if (etat.erreurSemaine) return `<p class="message-erreur" role="alert">${esc(etat.erreurSemaine)}</p>`;
+    if (etat.calculSemaine) {
+      const { fait, total } = etat.calculSemaine;
+      return `<p class="chargement">Calcul de la semaine… ${total ? `jour ${Math.min(fait + 1, total)} sur ${total}` : ''}</p>`;
+    }
+    const res = memoire.semaine.resultat;
+    if (!res) return '';
+    const hors = [...new Set(res.jours.flatMap((j) => j.hors))];
+    return `<p class="rappel-verif">${esc(`Semaine du ${H.dateLongue(res.lundi)} · ${res.travail}`)}</p>
+      ${res.rentre ? '<p class="petite-note">Elle rentre chez elle pendant la coupure : 4 trajets ces jours-là.</p>' : ''}
+      ${hors.length ? `<ul class="contraintes">${hors.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+      ${res.accesRelache ? `<p class="message-autre-heure">Aucune combinaison hybride avec ${res.accesMax} min au plus pour rejoindre un arrêt : calculé avec ${res.accesRelache} min.</p>` : ''}
+      ${res.lignes.length ? htmlTableauSemaine(res) : '<p class="petite-note">Aucun moyen coché.</p>'}
+      ${htmlDetailJour(res)}
+      <p class="legende-verdicts">${['vert', 'orange', 'rouge'].map((v) => `<span>${pointVerdict(v)}${VERDICTS[v]}</span>`).join('')}<span>– Repos</span></p>
+      <p class="petite-note">Le point d'un jour = le pire de ses trajets (aller, retour). Touchez un point pour voir le détail.</p>
+      <section class="couts-semaine"><h3>Combien ça coûte&nbsp;?</h3>
+        <div class="zone-couts">${htmlCouts(res)}</div>
+        ${htmlHypotheses(res)}
+      </section>
+      ${htmlAides()}
+      <details class="note-horaires"><summary>Horaires prévus, à confirmer</summary>${esc(H.AVERTISSEMENT)} Rien n'est enregistré.</details>`;
+  }
+
+  async function calculerLaSemaine() {
+    if (!memoire.maison || !memoire.travail) { etat.erreurSemaine = 'Choisissez le départ et le lieu de travail.'; return maj(); }
+    const err = erreursPlanning();
+    if (err.length) { etat.erreurSemaine = 'Horaires à corriger : voir sous le planning.'; return maj(); }
+    const jeton = ++etat.jetonSemaine;
+    etat.erreurSemaine = ''; etat.calculSemaine = { fait: 0, total: 0 };
+    memoire.semaine.ouvert = null;
+    maj();
+    try {
+      const maison = memoire.maison.point; const travail = memoire.travail.point;
+      const moyens = new Set(memoire.moyens);
+      const reglages = { marge: memoire.marge, marcheMax: memoire.marcheMax, corrBus: memoire.corrBus, corrTrain: memoire.corrTrain, accesMax: memoire.accesMax };
+      const options = { veloPliant: memoire.veloPliant, trottinettePliable: memoire.trottinettePliable };
+      let arrets = null;
+      const res = await calculerSemaine({
+        jours: joursEffectifs(), rentre: memoire.semaine.rentre,
+        reseau: async (date) => { const r = await preparerReseau(date, maison, travail); arrets = r.R.arrets; return r; },
+        contexte: (date) => { const js = jourSemaine(date); return { date, ferie: H.estFerie(date), weekend: js >= 5 }; },
+        base: { maison, travail, reglages, moyens, options },
+        progres: (fait, total) => {
+          if (jeton !== etat.jetonSemaine || detruit) return;
+          etat.calculSemaine = { fait, total };
+          const zone = panneau.querySelector('.resultat-semaine');
+          if (zone) zone.innerHTML = htmlResultatSemaine();
+        },
+        pause: () => new Promise((r) => setTimeout(r, 0))
+      });
+      if (detruit || jeton !== etat.jetonSemaine) return;
+      memoire.semaine.resultat = { ...res, lundi: memoire.semaine.lundi, travail: memoire.travail.lieu, moyens, arrets, accesMax: reglages.accesMax };
+      etat.calculSemaine = null;
+      maj();
+      panneau.querySelector('.resultat-semaine')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch (e) {
+      if (detruit || jeton !== etat.jetonSemaine) return;
+      etat.calculSemaine = null;
+      etat.erreurSemaine = `Vérification impossible : ${e.message}`;
+      maj();
+    }
+  }
+
+  // Horaires modifiés : le résultat ne correspond plus ; seules les erreurs et la zone de résultat changent
+  // (pas de réaffichage complet pour ne pas perdre la saisie en cours).
+  function apresHoraire() {
+    memoire.semaine.resultat = null; memoire.semaine.ouvert = null; etat.erreurSemaine = '';
+    const err = panneau.querySelector('.erreurs-planning');
+    if (err) err.innerHTML = erreursPlanning().map((e) => `<li>${esc(e)}</li>`).join('');
+    const zone = panneau.querySelector('.resultat-semaine');
+    if (zone) zone.innerHTML = htmlResultatSemaine();
+  }
+
   // ------------------------------------------------------------ Carte
 
   // Tracé qui suit les lignes et les routes ; les communes traversées sont calculées à la fin (affichées dans le détail).
@@ -535,6 +841,7 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
   // Les réglages changent : l'ancien résultat ne correspond plus.
   function invalider() {
     if (memoire.resultat) { memoire.resultat = null; memoire.surCarte = null; obtenirCarte().effacerItineraire?.(); }
+    memoire.semaine.resultat = null; memoire.semaine.ouvert = null;
   }
 
   function choisirLieu(cote, point, lieu) {
@@ -585,6 +892,53 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     }
     if (v === 'sens') { memoire.sens = a.dataset.sens; invalider(); return maj(); }
     if (v === 'verifier') return calculer();
+    // La semaine
+    if (v === 'onglet') { memoire.onglet = a.dataset.onglet; return maj(); }
+    if (v === 'travaille') {
+      memoire.semaine.jours[Number(a.dataset.j)].travaille = a.dataset.t === '1';
+      invalider(); return maj();
+    }
+    if (v === 'plage-ajout') {
+      const j = memoire.semaine.jours[Number(a.dataset.j)];
+      // Par défaut : la journée est coupée de 12 h à 13 h 30.
+      const fin = j.plages[0].fin;
+      j.plages = [{ debut: j.plages[0].debut, fin: '12:00' }, { debut: '13:30', fin }];
+      invalider(); return maj();
+    }
+    if (v === 'plage-suppr') {
+      const j = memoire.semaine.jours[Number(a.dataset.j)];
+      j.plages = [{ debut: j.plages[0].debut, fin: j.plages[1].fin }];
+      invalider(); return maj();
+    }
+    if (v === 'verifier-semaine') return calculerLaSemaine();
+    if (v === 'jour-semaine') {
+      const o = { cle: a.dataset.cle, j: Number(a.dataset.j) };
+      const S = memoire.semaine;
+      S.ouvert = S.ouvert && S.ouvert.cle === o.cle && S.ouvert.j === o.j ? null : o;
+      maj();
+      return panneau.querySelector('.detail-jour')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    if (v === 'fermer-jour') { memoire.semaine.ouvert = null; return maj(); }
+    if (v === 'ouvrir-trajet') {
+      // Le trajet choisi s'ouvre dans « Un trajet » (détail complet, carte, communes traversées).
+      const res = memoire.semaine.resultat; const o = memoire.semaine.ouvert;
+      const jour = res?.jours[o?.j]; const t = jour?.trajets[Number(a.dataset.k)];
+      if (!t) return;
+      const l = res.lignes.find((x) => x.cle === o.cle);
+      memoire.onglet = 'trajet';
+      memoire.date = jour.date; memoire.autreJour = true;
+      memoire.sens = t.sens;
+      if (t.sens === 'aller') memoire.heureAller = hhmmTexte(t.heure); else memoire.heureRetour = hhmmTexte(t.heure);
+      memoire.famille = null; memoire.detail = null;
+      calculer().then(() => {
+        if (detruit || !memoire.resultat || !l) return;
+        memoire.famille = l.famille;
+        const f = familles(memoire.resultat)[l.famille] || {};
+        memoire.detail = f.lignes?.length === 1 ? 0 : null;
+        maj();
+      });
+      return;
+    }
     if (v === 'inverser') { memoire.sens = memoire.sens === 'aller' ? 'retour' : 'aller'; return calculer(); }
     if (v === 'famille') {
       if (a.getAttribute('aria-disabled') === 'true') return;
@@ -616,6 +970,39 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
       return;
     }
     if (t.matches('[data-epure]')) { memoire.epure = t.checked; return maj(); }
+    if (t.dataset.s) {
+      const S = memoire.semaine; const cle = t.dataset.s;
+      if (cle === 'lundi') { S.lundi = t.value; invalider(); return maj(); }
+      if (cle === 'memes') {
+        S.memes = t.checked;
+        // En décochant, chaque jour de la semaine part des horaires communs.
+        if (!t.checked) for (let i = 1; i < 5; i++) S.jours[i] = { travaille: S.jours[0].travaille, plages: S.jours[0].plages.map((p) => ({ ...p })) };
+        invalider(); return maj();
+      }
+      if (cle === 'rentre') { S.rentre = t.checked; invalider(); return maj(); }
+      if ((cle === 'debut' || cle === 'fin') && t.value) {
+        S.jours[Number(t.dataset.j)].plages[Number(t.dataset.k)][cle] = t.value;
+        return apresHoraire();
+      }
+      return;
+    }
+    if (t.dataset.h) {
+      // Hypothèses de coût : seul le tableau des coûts est recalculé (la saisie en cours est gardée).
+      const h = memoire.hyp; const cle = t.dataset.h;
+      if (cle === 'jeune' || cle === 'complet') { h[cle] = t.checked; memoire.hypOuvert = true; return maj(); }
+      if (cle === 'cv') h.cv = Number(t.value);
+      else {
+        const x = t.value === '' ? null : Number(String(t.value).replace(',', '.'));
+        const val = x === null || !Number.isFinite(x) || x < 0 ? null : x;
+        if (cle.startsWith('conso.')) h.conso[cle.slice(6)] = val ?? HYPOTHESES_DEFAUT.conso[cle.slice(6)];
+        else if (cle === 'prixLitre') h.prixLitre = val ?? HYPOTHESES_DEFAUT.prixLitre;
+        else h[cle] = val;
+      }
+      const res = memoire.semaine.resultat;
+      const zone = panneau.querySelector('.zone-couts');
+      if (res && zone) zone.innerHTML = htmlCouts(res);
+      return;
+    }
     if (t.dataset.moyen) { if (t.checked) memoire.moyens.add(t.dataset.moyen); else memoire.moyens.delete(t.dataset.moyen); invalider(); return maj(); }
     if (t.dataset.option) { memoire[t.dataset.option] = t.checked; invalider(); return maj(); }
     if (t.dataset.reglage) { memoire[t.dataset.reglage] = Number(t.value); memoire.reglagesOuverts = true; invalider(); return maj(); }
@@ -626,7 +1013,10 @@ export function installerVerifier({ cadre, carte: obtenirCarte, ref, surOuvertur
     }
   };
   panneau.addEventListener('change', surChange);
-  const surBascule = (e) => { if (e.target.matches('.reglages-verif')) memoire.reglagesOuverts = e.target.open; };
+  const surBascule = (e) => {
+    if (e.target.matches('.hypotheses-couts')) memoire.hypOuvert = e.target.open;
+    else if (e.target.matches('.reglages-verif')) memoire.reglagesOuverts = e.target.open;
+  };
   panneau.addEventListener('toggle', surBascule, true);
 
   const surEnvoi = async (e) => {

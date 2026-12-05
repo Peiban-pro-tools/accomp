@@ -656,3 +656,84 @@ a.raccourci-theme:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rg
 .communes-traversees { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--accent-doux); font-size: 13px; }
 .communes-traversees strong { font-size: 13px; color: var(--accent); }
 .communes-traversees p { margin: 0; line-height: 1.5; }
+
+/* ---------- Vérifier un trajet : la semaine et les coûts (lot B) ---------- */
+.onglets-verif { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #EFEDE6; }
+.onglets-verif button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--texte-2); cursor: pointer; }
+.onglets-verif button[aria-selected="true"] { background: #FFFFFF; color: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.onglets-verif button:focus-visible { outline: 3px solid var(--texte); outline-offset: 1px; }
+.rubrique-semaine { display: flex; flex-direction: column; gap: 8px; }
+.champ-semaine { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+.champ-semaine select, .plage input, .champ-hyp input, .champ-hyp select { height: 40px; border: 1px solid var(--bordure-champ); border-radius: 10px; padding: 0 8px; font: inherit; font-size: 14px; color: var(--texte); background: #FFFFFF; }
+.champ-semaine select { flex: 1; min-width: 0; }
+.planning-semaine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.jour-planning { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px; border: 1px solid var(--bordure); border-radius: 12px; }
+.nom-jour { flex: 1 1 110px; font-weight: 600; font-size: 14px; }
+.plages-jour { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.plage { display: flex; align-items: center; gap: 6px; }
+.plage input { width: 108px; }
+.bouton-retirer-plage { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #EFEDE6; color: var(--texte-2); cursor: pointer; }
+.erreurs-planning { margin: 0; padding: 0; list-style: none; color: #933428; font-size: 13px; font-weight: 500; }
+.erreurs-planning:empty { display: none; }
+.defile-tableau { overflow-x: auto; max-width: 100%; }
+.tableau-semaine { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tableau-semaine th, .tableau-semaine td { padding: 4px 2px; text-align: center; border-bottom: 1px solid var(--bordure); }
+.tableau-semaine thead th { font-weight: 600; color: var(--texte-2); }
+.tableau-semaine thead th small { display: block; font-weight: 400; font-size: 11px; }
+.tableau-semaine abbr { text-decoration: none; }
+.tableau-semaine th[scope="row"] { text-align: left; font-weight: 500; color: var(--texte); padding-right: 6px; }
+.nom-solution { display: flex; align-items: center; gap: 8px; line-height: 1.3; }
+.barre-famille { flex: none; width: 5px; align-self: stretch; min-height: 24px; border-radius: 3px; background: #6E6152; }
+.ligne-tc .barre-famille { background: #2F5D8A; }
+.ligne-hybride .barre-famille { background: #6B4C8A; }
+.ligne-directs .barre-famille { background: #6E6152; }
+.case-jour { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1.5px solid transparent; border-radius: 50%; background: transparent; cursor: pointer; }
+.case-jour:hover, .case-jour[aria-pressed="true"] { border-color: var(--texte-2); background: #F4F2EC; }
+.case-jour .point-verdict { width: 16px; height: 16px; }
+.tableau-semaine td.repos { color: var(--texte-2); }
+.detail-jour { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid #6E6152; border-radius: 14px; }
+.detail-jour.famille-tc { border-color: #2F5D8A; }
+.detail-jour.famille-hybride { border-color: #6B4C8A; }
+.detail-jour-haut { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 14px; }
+.trajets-jour { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.trajet-jour { display: flex; align-items: flex-start; gap: 10px; }
+.trajet-jour > .point-verdict { margin-top: 3px; }
+.trajet-jour-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
+.trajet-jour-heures { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.trajet-jour .contraintes, .trajet-jour .raisons { margin: 0; }
+.couts-semaine { display: flex; flex-direction: column; gap: 10px; }
+.couts-semaine h3 { margin: 0; font-size: 16px; }
+.zone-couts { display: flex; flex-direction: column; gap: 8px; }
+.tableau-couts { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tableau-couts th, .tableau-couts td { padding: 8px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--bordure); }
+.tableau-couts thead th { font-weight: 600; color: var(--texte-2); font-size: 12px; }
+.tableau-couts th[scope="row"] { font-weight: 600; }
+.tableau-couts small { display: block; font-size: 11px; color: var(--texte-2); }
+.tableau-couts .alerte-cout { color: #A85A14; }
+.detail-couts { margin: 8px 0 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.detail-couts ul { margin: 2px 0 0; padding-left: 16px; }
+.hypotheses-couts { display: flex; flex-direction: column; }
+.hypotheses-couts .case-epuree { margin-top: 8px; }
+.champ-hyp { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--texte-2); }
+.champ-hyp small { display: block; font-size: 11px; }
+.champ-unite { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.champ-hyp input { width: 90px; }
+.aides-trajet { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--accent-doux); font-size: 13px; }
+.aides-trajet > strong { color: var(--accent); font-size: 14px; }
+.aides-trajet p { margin: 0; }
+.aides-trajet ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.aides-trajet small { color: var(--texte-2); }
+/* Le panneau est étroit (ordinateur comme téléphone) : le tableau des coûts s'affiche en une carte par solution. */
+.tableau-couts thead { display: none; }
+.tableau-couts, .tableau-couts tbody, .tableau-couts tr, .tableau-couts th, .tableau-couts td { display: block; width: 100%; }
+.tableau-couts tr { padding: 10px 0; border-bottom: 1px solid var(--bordure); }
+.tableau-couts th, .tableau-couts td { border: 0; padding: 3px 0; }
+.tableau-couts td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.tableau-couts td > span { text-align: right; }
+.tableau-couts td::before { content: attr(data-label); flex: none; color: var(--texte-2); font-size: 12px; }
+.tableau-couts td[colspan]::before { content: none; }
+.hypotheses-couts label.case-epuree { justify-content: flex-start; color: var(--texte); }
+.tableau-semaine { table-layout: fixed; }
+.tableau-semaine .titre-solution th { padding: 10px 0 2px; text-align: left; font-weight: 600; border-bottom: 0; }
+.tableau-semaine .titre-solution .barre-famille { min-height: 18px; }
+.tableau-semaine .points-solution td { padding-bottom: 6px; }

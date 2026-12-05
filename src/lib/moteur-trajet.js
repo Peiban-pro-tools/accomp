@@ -161,7 +161,7 @@ function jambe(km, moyen, marcheMax, accesMax = ACCES_DEFAUT) {
 
 // Une recherche à rebours pour un profil. Repère « moteur » : origine = domicile, destination = travail.
 // inverse = true pour le retour (temps et sens des connexions inversés).
-function rechercheProfil(R, { profil, limite, inverse, reglages, contexte, voisins, distMaison, distTravail }) {
+function rechercheProfil(R, { profil, limite, inverse, reglages, contexte, voisins, distMaison, distTravail, arretImpose = null }) {
   const N = R.ids.length; const C = R.c;
   const { corrBus, corrTrain, marcheMax } = reglages;
   // Attente à l'arrêt avant de monter : 2 min pour un bus ou un car, 5 min pour un train (hypothèse affichée).
@@ -221,6 +221,8 @@ function rechercheProfil(R, { profil, limite, inverse, reglages, contexte, voisi
   // Départs possibles depuis le domicile.
   const res = [];
   for (let s = 0; s < N; s++) {
+    // Retour d'une semaine : le véhicule attend à l'arrêt où il a été laissé le matin.
+    if (arretImpose && R.ids[s] !== arretImpose) continue;
     const m = jambe(distMaison[s], profil.maison, marcheMax, reglages.accesMax);
     if (m === null) continue;
     for (const cl of [0, 1]) {
@@ -254,13 +256,16 @@ function trajetsReels(R, cand, inverse) {
 //   R (reseauDuJour), maison et travail ({ lat, lng }), sens ('aller' | 'retour'), heure (minutes depuis minuit),
 //   reglages { marge, marcheMax, corrBus, corrTrain, accesMax }, moyens (Set), options { veloPliant, trottinettePliable },
 //   contexte { date, ferie, weekend }.
+//   filtreHybride (vrai par défaut) : écarter les combinaisons qui n'apportent rien par rapport aux autres ;
+//   la semaine passe faux pour avoir chaque combinaison telle quelle.
+//   arretsImposes { idProfil: idArrêt } : arrêt où le véhicule a été garé (retour d'une semaine, même gare qu'à l'aller).
 // Résultat par famille (affichage validé le 5 décembre 2026) :
 //   tc : à pied jusqu'aux arrêts + cars, bus ou trains (3 solutions au plus) ;
 //   hybride : vélo, trottinette, scooter ou voiture combinés aux transports (la meilleure par moyen) ;
 //   directs : tout le trajet sans transport en commun (estimations).
 // Une solution n'est gardée que si aucune autre ne fait aussi bien ou mieux sur tous les points à la fois
 // (heure, correspondances, contraintes, marche).
-export function verifier(R, { maison, travail, sens, heure, reglages, moyens, options, contexte, max = 3, maxHybride = 5 }) {
+export function verifier(R, { maison, travail, sens, heure, reglages, moyens, options, contexte, max = 3, maxHybride = 5, filtreHybride = true, arretsImposes = null }) {
   const inverse = sens === 'retour';
   const limite = inverse ? -heure : heure - reglages.marge;
   const directs = directsPour(maison, travail, moyens, { sens, heure, reglages });
@@ -273,7 +278,8 @@ export function verifier(R, { maison, travail, sens, heure, reglages, moyens, op
   const passe = (liste, lim) => {
     const candidats = [];
     for (const profil of liste) {
-      candidats.push(...rechercheProfil(R, { profil, limite: lim, inverse, reglages, contexte, voisins, distMaison, distTravail }));
+      const arretImpose = profil.gare ? arretsImposes?.[profil.id] || null : null;
+      candidats.push(...rechercheProfil(R, { profil, limite: lim, inverse, reglages, contexte, voisins, distMaison, distTravail, arretImpose }));
     }
     return trier(R, candidats, { inverse, heure, reglages, contexte, maison, travail });
   };
@@ -310,7 +316,7 @@ export function verifier(R, { maison, travail, sens, heure, reglages, moyens, op
     // correspondances, une gare plus loin avec un train direct… : à comparer, notamment pour les frais).
     const parProfil = new Map();
     for (const x of passe(vehicules, limite)) {
-      const doublon = tc.find((t) => t.courses === x.courses);
+      const doublon = filtreHybride && tc.find((t) => t.courses === x.courses);
       if (doublon && (inverse ? x.arrivee > doublon.arrivee - 10 : x.depart < doublon.depart + 10)) continue;
       const cle = `${x.profil.id}|${x.arretDomicile}`;
       if (!parProfil.has(cle)) parProfil.set(cle, x);
@@ -320,7 +326,7 @@ export function verifier(R, { maison, travail, sens, heure, reglages, moyens, op
     const plusCourte = Math.min(...liste.map((x) => x.arrivee - x.depart), ...tc.map((x) => x.arrivee - x.depart));
     // Ni une combinaison qui prend plus d'une fois et demie le temps du même véhicule sur tout le trajet.
     const direct = (m) => directs.find((x) => x.moyen === m)?.min ?? INFINI;
-    hybride.push(...liste.filter((x) => { const d = x.arrivee - x.depart; return d <= Math.max(plusCourte * 1.5, plusCourte + 30) && d <= direct(x.profil.maison) * 1.5; })
+    hybride.push(...liste.filter((x) => { if (!filtreHybride) return true; const d = x.arrivee - x.depart; return d <= Math.max(plusCourte * 1.5, plusCourte + 30) && d <= direct(x.profil.maison) * 1.5; })
       .sort((a, b) => meilleure(a, b, inverse)).slice(0, maxHybride));
   }
   const raisonsHybride = vehicules.length && !hybride.length
