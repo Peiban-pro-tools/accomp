@@ -30,6 +30,10 @@ export const ENGAGEMENTS = {
 };
 export const ENGAGEMENT = Object.fromEntries(Object.values(ENGAGEMENTS).flat());
 
+// Ce à quoi un échange a abouti (bilan chiffré), sans nom de personne.
+export const ABOUTISSEMENTS = [['immersion', 'Une immersion (PMSMP)'], ['embauche', 'Une embauche'], ['visite', "Une visite d'entreprise"], ['atelier', 'Une intervention en atelier'], ['logement', 'Un logement']];
+export const ABOUTISSEMENT = Object.fromEntries(ABOUTISSEMENTS);
+
 export const MOYENS = { appel: 'Appel', mail: 'Mail', visite: 'Visite', rendez_vous: 'Rendez-vous', salon: 'Salon ou forum', autre: 'Autre' };
 
 // Action proposée selon le statut : [délai en jours, texte]. Réglable par Ophélie (gardé dans ce navigateur).
@@ -71,14 +75,15 @@ export function proposition(statut, depuis = isoJour()) {
   return { relance: n ? ajouterJours(depuis, n) : '', action };
 }
 
-const COLONNES = 'id, type_contact, siret, structure_id, nom, commune_insee, secteur, statut, rattachement, prochaine_relance, action_prevue, interlocuteur_nom, interlocuteur_fonction, telephone, courriel, note, engagements, metiers_concernes, conditions, created_at, updated_at';
+const COLONNES = 'id, type_contact, siret, structure_id, nom, commune_insee, secteur, statut, rattachement, prochaine_relance, action_prevue, interlocuteur_nom, interlocuteur_fonction, telephone, courriel, note, engagements, metiers_concernes, conditions, partenaire_depuis, created_at, updated_at';
 export const CHAMPS_SUIVI = ['type_contact', 'siret', 'structure_id', 'nom', 'commune_insee', 'secteur', 'statut', 'rattachement', 'prochaine_relance',
   'action_prevue', 'interlocuteur_nom', 'interlocuteur_fonction', 'telephone', 'courriel', 'note', 'engagements', 'metiers_concernes', 'conditions'];
-const COLONNES_ECHANGE = 'id, suivi_id, date_echange, moyen, interlocuteur, objet, resultat, suite, created_at';
+const COLONNES_ECHANGE = 'id, suivi_id, date_echange, moyen, interlocuteur, objet, resultat, suite, aboutissements, created_at';
 
 function verifier(res, quoi) {
   if (res.error) {
     const m = res.error.message || '';
+    if (/partenaire_depuis|aboutissements|prospection_objectifs/i.test(m)) throw new Error(`${quoi} : colonnes du bilan absentes. Le script 14c_bilan_prospection.sql a-t-il été lancé dans Supabase ?`);
     if (/engagements|metiers_concernes|conditions/i.test(m)) throw new Error(`${quoi} : colonnes du carnet absentes. Le script 14b_carnet_partenaires.sql a-t-il été lancé dans Supabase ?`);
     if (/does not exist|schema cache|Could not find/i.test(m)) throw new Error(`${quoi} : tables absentes. Le script 14_suivi_prospection.sql a-t-il été lancé dans Supabase ?`);
     if (/duplicate key|unique/i.test(m)) throw new Error('Ce contact est déjà dans votre suivi.');
@@ -166,4 +171,21 @@ export async function listerPartenaires() {
     for (const e of verifier(r, 'Position des entreprises')) positions.set(e.siret, e);
   }
   return l.map((x) => ({ ...x, entreprise: x.siret ? positions.get(x.siret) || null : null }));
+}
+
+// ---------- Bilan (lot 3) ----------
+// Tous les échanges (pour le bilan) : date, moyen, aboutissements, contact.
+export async function listerTousEchanges() {
+  const res = await supabase.from('prospection_echanges').select('id, suivi_id, date_echange, moyen, objet, resultat, suite, aboutissements').order('date_echange').range(0, 9999);
+  return verifier(res, 'Lecture des échanges');
+}
+export async function lireObjectifs() {
+  const res = await supabase.from('prospection_objectifs').select('user_id, contacts_semaine, echanges_semaine, partenaires_mois').limit(1);
+  return verifier(res, 'Lecture des objectifs')[0] || null;
+}
+export async function enregistrerObjectifs(o, existant) {
+  const res = existant
+    ? await supabase.from('prospection_objectifs').update(o).eq('user_id', existant.user_id).select('user_id, contacts_semaine, echanges_semaine, partenaires_mois')
+    : await supabase.from('prospection_objectifs').insert(o).select('user_id, contacts_semaine, echanges_semaine, partenaires_mois');
+  return verifier(res, 'Enregistrement des objectifs')[0];
 }

@@ -3,11 +3,12 @@
 // Données privées (script 14). Jamais de donnée identifiante d'une personne accompagnée.
 import './suivi.css';
 import { icon } from '../lib/icons.js';
+import { htmlBilan, exporterBilan, exporterJournal } from './suivi-bilan.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import {
-  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, lireDelais, enregistrerDelais,
+  STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, ABOUTISSEMENTS, ABOUTISSEMENT, lireDelais, enregistrerDelais,
   isoJour, ajouterJours, proposition, listerSuivis, derniersEchanges, lireSuivi, ajouterSuivi, modifierSuivi, supprimerSuivi,
-  listerEchanges, ajouterEchange, supprimerEchange
+  listerEchanges, ajouterEchange, supprimerEchange, listerTousEchanges, lireObjectifs, enregistrerObjectifs
 } from '../lib/suivi.js';
 
 const ORDRE = ['7647', '7630', '7632', '7631'];
@@ -31,7 +32,8 @@ export function vueSuivi(ref, params = {}) {
   const etat = {
     suivis: null, derniers: new Map(), erreur: '', message: '',
     filtre: { texte: '', type: '', statut: '', bassin: '', rattachement: '' },
-    onglet: params.carnet ? 'carnet' : 'suivi', carnet: { texte: '', type: '', engagement: '' },
+    onglet: params.carnet ? 'carnet' : params.bilan ? 'bilan' : 'suivi', carnet: { texte: '', type: '', engagement: '' },
+    bilan: { periode: 'mois', du: '', au: '', echanges: null, objectifs: null, erreur: '', messageObjectifs: '', ouvrirObjectifs: false },
     // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' }
     panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : null,
     fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', occupe: false
@@ -132,9 +134,10 @@ export function vueSuivi(ref, params = {}) {
   function onglets() {
     const n = (etat.suivis || []).filter((s) => s.statut === 'partenaire').length;
     const b = (code, libelle) => `<button type="button" role="tab" class="sv-onglet" data-onglet="${code}" aria-selected="${etat.onglet === code}">${libelle}</button>`;
-    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', 'Mon suivi')}${b('carnet', `Carnet des partenaires${n ? ` (${nombre(n)})` : ''}`)}</div>`;
+    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', 'Mon suivi')}${b('carnet', `Carnet<span class="sv-long"> des partenaires</span>${n ? ` (${nombre(n)})` : ''}`)}${b('bilan', 'Bilan')}</div>`;
   }
   function htmlListe() {
+    if (etat.onglet === 'bilan') return `${onglets()}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : htmlBilan(etat.suivis, etat.bilan, idx, bassins)}`;
     return `${onglets()}${etat.onglet === 'carnet' ? htmlCarnet() : htmlSuivi()}`;
   }
 
@@ -270,6 +273,7 @@ export function vueSuivi(ref, params = {}) {
         ${e.objet ? `<p><b>Objet :</b> ${esc(e.objet)}</p>` : ''}
         ${e.resultat ? `<p><b>Résultat :</b> ${esc(e.resultat)}</p>` : ''}
         ${e.suite ? `<p><b>Suite :</b> ${esc(e.suite)}</p>` : ''}
+        ${(e.aboutissements || []).length ? `<ul class="sv-puces">${e.aboutissements.map((k) => `<li>${esc(ABOUTISSEMENT[k] || k)}</li>`).join('')}</ul>` : ''}
         ${etat.confirmer === `echange:${e.id}`
     ? `<span class="sv-confirmer"><button type="button" class="bouton bouton-danger bouton-petit" data-action="effacer-echange-oui" data-id="${esc(e.id)}">Effacer cet échange</button><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="effacer-echange-non">Garder</button></span>`
     : `<button type="button" class="sv-lien-discret" data-action="effacer-echange" data-id="${esc(e.id)}">Effacer</button>`}
@@ -289,6 +293,10 @@ export function vueSuivi(ref, params = {}) {
         <label class="sv-champ">Objet<input name="objet" maxlength="300" placeholder="Ex. : présentation d'AGIR, proposition d'immersion"></label>
         <label class="sv-champ">Résultat<textarea name="resultat" maxlength="1000" placeholder="Ce qui a été dit, convenu, refusé…"></textarea></label>
         <label class="sv-champ">Suite à donner<input name="suite" maxlength="300"></label>
+        <fieldset class="sv-apres sv-aboutissements">
+          <legend>Cet échange a abouti à… (facultatif)</legend>
+          ${ABOUTISSEMENTS.map(([k, l]) => `<label class="case"><input type="checkbox" name="aboutissements" value="${k}">${esc(l)}</label>`).join('')}
+        </fieldset>
         <p class="petite-note">${esc(RAPPEL)}</p>
         <fieldset class="sv-apres">
           <legend>Après cet échange</legend>
@@ -375,7 +383,7 @@ export function vueSuivi(ref, params = {}) {
       // Adresse de la page : garde le contact ouvert (lien direct depuis la carte), sans recharger la page.
       function adresse() {
         const p = etat.panneau;
-        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : '#/prospection';
+        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : etat.onglet === 'bilan' ? '#/prospection?bilan=1' : '#/prospection';
         if (location.hash !== h) history.replaceState(null, '', h);
       }
       function majListe() {
@@ -418,6 +426,15 @@ export function vueSuivi(ref, params = {}) {
         } catch (e) { etat.erreurPanneau = e.message; etat.echanges = etat.echanges || []; }
         majPanneau();
       }
+      // Bilan : tous les échanges et les objectifs, relus à chaque ouverture de l'onglet.
+      async function chargerBilan() {
+        Object.assign(etat.bilan, { erreur: '', messageObjectifs: '' });
+        try {
+          const [ech, obj] = await Promise.all([listerTousEchanges(), lireObjectifs()]);
+          Object.assign(etat.bilan, { echanges: ech, objectifs: obj });
+        } catch (e) { etat.bilan.erreur = e.message; etat.bilan.echanges = etat.bilan.echanges || []; }
+        if (etat.onglet === 'bilan') majListe();
+      }
       function fermer() {
         Object.assign(etat, { panneau: null, fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '', brouillon: null });
         majPanneau(); majListe();
@@ -444,9 +461,24 @@ export function vueSuivi(ref, params = {}) {
 
       async function envoyer(f) {
         const action = f.dataset.action;
-        if (action === 'filtrer' || action === 'filtrer-carnet') return;
+        if (action === 'filtrer' || action === 'filtrer-carnet' || action === 'periode') return;
         if (etat.occupe) return;
         const v = lire(f);
+        if (action === 'objectifs') {
+          const o = {};
+          for (const [k, max] of [['contacts_semaine', 100], ['echanges_semaine', 200], ['partenaires_mois', 100]]) {
+            const brut = (v[k] ?? '').trim();
+            const n = brut === '' ? null : Number(brut);
+            if (n != null && (!Number.isInteger(n) || n < 0 || n > max)) { etat.bilan.messageObjectifs = `Un nombre entier entre 0 et ${max}, ou vide.`; etat.bilan.ouvrirObjectifs = true; return majListe(); }
+            o[k] = n;
+          }
+          try {
+            etat.bilan.objectifs = await enregistrerObjectifs(o, etat.bilan.objectifs);
+            etat.bilan.messageObjectifs = 'Objectifs enregistrés.';
+          } catch (e) { etat.bilan.messageObjectifs = e.message; }
+          etat.bilan.ouvrirObjectifs = true;
+          return majListe();
+        }
         etat.erreurPanneau = ''; etat.message = '';
         try {
           if (action === 'ajouter-contact') {
@@ -492,7 +524,8 @@ export function vueSuivi(ref, params = {}) {
             if (!v.date_echange) { etat.erreurPanneau = 'Indiquez la date de l\'échange.'; return majPanneau(); }
             etat.occupe = true; majPanneau();
             const id = etat.fiche.id;
-            await ajouterEchange({ suivi_id: id, date_echange: v.date_echange, moyen: v.moyen, interlocuteur: v.interlocuteur, objet: v.objet, resultat: v.resultat, suite: v.suite });
+            await ajouterEchange({ suivi_id: id, date_echange: v.date_echange, moyen: v.moyen, interlocuteur: v.interlocuteur, objet: v.objet, resultat: v.resultat, suite: v.suite, aboutissements: new FormData(f).getAll('aboutissements') });
+            etat.bilan.echanges = null; // le bilan sera relu
             const s = await modifierSuivi(id, { statut: v.statut, prochaine_relance: v.prochaine_relance || null, action_prevue: v.action_prevue });
             remplacer(s);
             etat.echanges = await listerEchanges(id);
@@ -524,7 +557,7 @@ export function vueSuivi(ref, params = {}) {
         const o = e.target.closest('[data-ouvrir]');
         if (o) return ouvrirFiche(o.dataset.ouvrir);
         const og = e.target.closest('[data-onglet]');
-        if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); return; }
+        if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); if (etat.onglet === 'bilan') chargerBilan(); return; }
         const a = e.target.closest('[data-action]');
         if (!a || a.tagName === 'FORM') return;
         const action = a.dataset.action;
@@ -533,6 +566,8 @@ export function vueSuivi(ref, params = {}) {
         if (action === 'delais-defaut') { enregistrerDelais({}); etat.message = 'Délais d\'origine rétablis.'; return majPanneau(); }
         if (action === 'fermer') return fermer();
         if (action === 'noter') { Object.assign(etat, { sousMode: 'echange', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('.sv-form-echange input[name="objet"]')?.focus(); return; }
+        if (action === 'export-bilan') return exporterBilan(etat.suivis, etat.bilan);
+        if (action === 'export-journal') return exporterJournal(etat.suivis, etat.bilan, idx);
         if (action === 'engagements') { Object.assign(etat, { sousMode: 'engagements', message: '', erreurPanneau: '' }); majPanneau(); return; }
         if (action === 'modifier') { Object.assign(etat, { sousMode: 'modifier', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('input[name="nom"]')?.focus(); return; }
         if (action === 'annuler-sous') { Object.assign(etat, { sousMode: '', erreurPanneau: '' }); return majPanneau(); }
@@ -567,6 +602,7 @@ export function vueSuivi(ref, params = {}) {
         if (!f) return;
         if (f.dataset.action === 'filtrer') { etat.filtre[c.name] = c.value; return majListe(); }
         if (f.dataset.action === 'filtrer-carnet') { etat.carnet[c.name] = c.value; return majListe(); }
+        if (f.dataset.action === 'periode') { etat.bilan[c.name] = c.value; etat.bilan.ouvrirObjectifs = false; return majListe(); }
         // Statut choisi : la prochaine relance et l'action sont proposées selon le délai réglé.
         if (c.name === 'statut' && (c.hasAttribute('data-proposer') || f.dataset.action === 'etape')) {
           const p = proposition(c.value);
@@ -589,7 +625,7 @@ export function vueSuivi(ref, params = {}) {
       document.addEventListener('keydown', surTouche);
       majListe();
       majPanneau();
-      charger().then(() => { if (etat.panneau?.mode === 'fiche') ouvrirFiche(etat.panneau.id); });
+      charger().then(() => { if (etat.panneau?.mode === 'fiche') ouvrirFiche(etat.panneau.id); if (etat.onglet === 'bilan') chargerBilan(); });
 
       return () => {
         detruit = true;
