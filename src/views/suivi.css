@@ -126,6 +126,7 @@
 /* Onglets « Mon suivi » / « Carnet des partenaires » */
 .sv-onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--bordure); margin: -6px 0 2px; overflow-x: auto; scrollbar-width: none; }
 .sv-onglet { flex: none; min-height: 44px; padding: 0 14px; border: 0; background: none; font-family: var(--titre); font-size: 17px; font-weight: 700; color: var(--texte-2); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.sv-court { display: none; }
 .sv-onglet[aria-selected="true"] { color: var(--texte); border-bottom-color: var(--accent); }
 
 /* Carnet des partenaires */
@@ -201,6 +202,45 @@
 .sg-variante h4::before { content: 'Variante · '; font-weight: 500; }
 .sg-nav { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--bordure); padding-top: 12px; }
 
+/* Agenda des relances */
+.sa-barre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sa-nav { display: flex; gap: 6px; }
+.sa-nav .bouton { min-width: 44px; }
+.sa-titre { flex: 1; font-size: 18px; text-align: center; }
+.sa-titre::first-letter { text-transform: uppercase; }
+.sa-modes { display: inline-flex; border: 1.5px solid var(--bordure-champ); border-radius: 12px; overflow: hidden; }
+.sa-modes button { min-height: 40px; padding: 0 14px; border: 0; background: #FFFFFF; font-weight: 600; font-size: 14px; color: var(--texte-2); }
+.sa-modes button[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; }
+.sa-alerte { margin: 0; padding: 8px 12px; border-radius: 10px; background: #FBEDEA; color: #8A2E21; font-size: 14px; font-weight: 600; }
+.sa-semaine { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .8fr)); gap: 8px; }
+.sa-jour { border: 1px solid var(--bordure); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 140px; background: #FFFFFF; }
+.sa-jour h4 { margin: 0 0 2px; font-size: 14px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.sa-jour h4 span { text-transform: capitalize; color: var(--texte-2); font-weight: 600; }
+.sa-jour h4 em { font-style: normal; font-size: 11px; font-weight: 700; color: #FFFFFF; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
+.sa-weekend { background: #F7F6F2; }
+.sa-auj { border: 2px solid var(--accent); }
+.sa-rien { margin: 0; color: var(--bordure-champ); }
+.sa-relance { width: 100%; text-align: left; border: 0; border-left: 4px solid var(--t); border-radius: 8px; padding: 6px 8px; background: color-mix(in srgb, var(--t) 10%, #FFFFFF); display: flex; flex-direction: column; min-height: 44px; justify-content: center; }
+.sa-relance strong { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.sa-relance small { font-size: 12px; color: var(--texte-2); line-height: 1.3; }
+.sa-relance:hover { background: color-mix(in srgb, var(--t) 18%, #FFFFFF); }
+.sa-retard { background: #FBEDEA; border-left-color: #C0533F; }
+.sa-fait { width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px; min-height: 32px; font-size: 12px; color: var(--texte-2); border-radius: 6px; }
+.sa-fait span { color: #3F6B4E; font-weight: 700; }
+.sa-fait:hover { background: #F3F2EE; }
+.sa-mois { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.sa-entete { font-size: 12px; font-weight: 600; color: var(--texte-2); text-align: center; padding: 4px 0; }
+.sa-case { border: 1px solid var(--bordure); border-radius: 10px; padding: 4px; min-height: 96px; display: flex; flex-direction: column; gap: 3px; background: #FFFFFF; position: relative; }
+.sa-hors { background: #F7F6F2; opacity: .7; }
+.sa-num { align-self: flex-start; border: 0; background: none; font-weight: 700; font-size: 13px; min-width: 32px; min-height: 28px; border-radius: 8px; padding: 0 6px; }
+.sa-num:hover { background: var(--accent-doux); }
+.sa-auj .sa-num { background: var(--accent); color: #FFFFFF; }
+.sa-case .sa-relance { min-height: 30px; padding: 3px 6px; }
+.sa-case .sa-relance small { display: none; }
+.sa-plus { border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent); text-align: left; min-height: 28px; }
+.sa-pastille { display: none; }
+.sa-faits-nb { font-size: 11px; color: var(--texte-2); }
+
 /* Ordinateur moyen : la liste passe en colonnes plus étroites */
 @media (max-width: 1180px) {
   .sv-ligne { grid-template-columns: minmax(0, 1fr) auto; }
@@ -220,8 +260,17 @@
   .sv-panneau .bouton-fermer { width: 44px; height: 44px; }
   .sv-actions .bouton { flex: 1 1 auto; }
   .sv-champ input, .sv-champ select, .sv-champ textarea { font-size: 16px; }
-  .sv-onglet { font-size: 15px; padding: 0 10px; }
+  .sv-onglet { font-size: 15px; padding: 0 9px; }
+  .sa-semaine { grid-template-columns: minmax(0, 1fr); }
+  .sa-jour { min-height: 0; }
+  .sa-vide.sa-weekend { display: none; }
+  .sa-vide .sa-rien { display: none; }
+  .sa-titre { order: -1; flex-basis: 100%; text-align: left; }
+  .sa-case { min-height: 56px; align-items: center; }
+  .sa-case .sa-relance, .sa-case .sa-plus, .sa-faits-nb { display: none; }
+  .sa-pastille { display: flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 700; }
   .sv-long { display: none; }
+  .sv-court { display: inline; }
   .sv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sv-tuile-nombre { font-size: 26px; }
 }
