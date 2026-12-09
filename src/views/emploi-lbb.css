@@ -1,0 +1,38 @@
+/* Thème Emploi : La Bonne Boîte (lot FT2). Couleurs : fort potentiel = vert profond, peut recruter = vert doux. */
+.bloc-lbb { border: 1px solid #CFE0D2; background: #F3F8F3; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.bloc-lbb > strong { font-family: var(--titre); font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.bloc-lbb .ligne-pilules { margin-top: 0; }
+.lbb-pilule { height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; background: #FFFFFF; color: var(--texte); border: 1.5px solid var(--bordure-champ); cursor: pointer; }
+.lbb-pilule[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.lbb-compte { font-size: 14px; }
+.lbb-compte b { font-size: 16px; }
+.lbb-case { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lbb-case input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+
+/* Étiquettes dans les listes et sur la fiche */
+.lbb-etiquettes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.lbb-etiquette { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.lbb-etiquette.fort { background: #2E6B3F; color: #FFFFFF; }
+.lbb-etiquette.oui { background: #DCEBDD; color: #2E5A3A; }
+.lbb-etiquette.proche { background: #E7EEF6; color: #2F4F73; }
+.lbb-etiquette.arret { background: #EFEDE6; color: var(--texte-2); }
+.lbb-etiquette.hors { background: #FFFFFF; color: var(--texte-2); box-shadow: inset 0 0 0 1px var(--bordure-champ); }
+.liste-groupe .lbb-etiquettes { margin-top: 4px; }
+
+/* Fiche : rubrique du potentiel */
+.rubrique-lbb .niveau-lbb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rubrique-lbb .niveau-lbb span.qui { color: var(--texte-2); font-size: 13px; }
+
+/* Pastilles de la carte : petit rond en haut à droite (plein = fort potentiel, clair = peut recruter) ;
+   établissement absent de la base Sirene d'accomp : bordure en pointillés. */
+.pastille.potentiel-fort, .pastille.potentiel-oui { position: relative; }
+.pastille.potentiel-fort::after, .pastille.potentiel-oui::after { content: ''; position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #FFFFFF; box-sizing: border-box; }
+.pastille.potentiel-fort::after { background: #2E6B3F; width: 14px; height: 14px; }
+.pastille.potentiel-oui::after { background: #8DBE95; }
+.pastille.hors-base { border-style: dashed; }
+
+/* Légende courte sous le bloc */
+.lbb-legende { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--texte-2); }
+.lbb-legende span { display: inline-flex; align-items: center; gap: 5px; }
+.lbb-legende i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.bloc-lbb > .horaires, .rubrique-lbb .horaires { font-size: 12.5px; line-height: 1.4; color: var(--texte-2); }

@@ -14,6 +14,8 @@ export function installerOutilsCarte(options) {
     // Une fiche du thème s'ouvre : on ferme les panneaux des outils (zone et transports restent sur la carte).
     fermer: () => { trajet.fermer(); transports.fermer(); verif.fermer(); },
     rafraichir: () => trajet.rafraichir(),
+    // Zone « Temps de trajet » en cours (ou null), pour La Bonne Boîte dans le thème Emploi.
+    zone: () => trajet.zone(),
     redessiner: () => { trajet.redessiner(); transports.redessiner(); verif.redessiner(); },
     // Ouvre « Vérifier un trajet » avec ce lieu de travail (fiche d'une entreprise).
     verifierVers: (point, lieu) => verif.verifierVers(point, lieu),

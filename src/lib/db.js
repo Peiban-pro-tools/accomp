@@ -183,6 +183,17 @@ async function toutLire(table, colonnes, ordre) {
 }
 
 let cacheLiens = null;
+// Fiches Sirene d'une liste de SIRET (La Bonne Boîte, lot FT2), par paquets de 200.
+export async function entreprisesParSirets(sirets) {
+  const liste = [...new Set(sirets)].filter((s) => /^\d{14}$/.test(s));
+  const lignes = [];
+  for (let i = 0; i < liste.length; i += 200) {
+    const res = await supabase.from('entreprises').select(COLONNES_ENTREPRISE).in('siret', liste.slice(i, i + 200));
+    lignes.push(...verifier(res, 'entreprises'));
+  }
+  return lignes;
+}
+
 // metierRomes : code BMO → [{ code, libelle }] ; metierDivisions : code BMO → Set(divisions NAF) ;
 // divisionMetiers : division NAF → Set(codes BMO). Rapprochement indicatif (FAP 2021 DARES, ROME 4.0 France Travail).
 export async function chargerLiensMetiers() {
