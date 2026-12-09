@@ -1,6 +1,7 @@
-// Carte, thème « Emploi » (le suivi des contacts est dans la page Prospection, src/views/suivi.js) : entreprises de l'Aude (base Sirene),
+// Carte, thème « Emploi » (le suivi des contacts est dans la page Prospection, src/views/suivi.js) : entreprises de l'Aude (base Sirene),
 // structures d'insertion par l'activité économique et métiers qui recrutent (BMO).
-// Rien n'est affiché tant qu'on n'a pas choisi un secteur, une commune ou un nom.
+// Rien n'est affiché tant qu'on n'a pas choisi une commune, un métier, un domaine d'activité ou un nom.
+// Filtres regroupés en trois questions (Où ? Quoi ? Quelles entreprises ?), styles dans filtres-emploi.css.
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE, centreCommune } from '../lib/carte.js';
@@ -9,8 +10,10 @@ import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone, MODES as MODES_TRAJET } from '../lib/trajet.js';
 import { entreprisesQuiRecrutent, potentielEtablissement, arretProche, niveau, scoreTexte, zoneCommune, zoneBassin, zoneTrajet, RAYONS, RAYON_DEFAUT, RAYON_ARRET_M } from '../lib/france-travail.js';
-import { motCleOffres, lienOffres, lienOffresZone, RAYON_FICHE } from '../lib/offres-francetravail.js';
+import { creerChampListe } from '../lib/champ-liste.js';
+import { MOTS_CLES, motCleOffres, lienOffres, lienOffresZone, RAYON_FICHE } from '../lib/offres-francetravail.js';
 import './emploi-lbb.css';
+import './filtres-emploi.css';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { lienTheme, estSiae, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
 import { clesSuivies, htmlBoutonSuivre, suivreDepuisCarte, typeDeStructure } from '../lib/suivi.js';
@@ -29,7 +32,7 @@ const GROUPES_TAILLE = [
   { libelle: '10 à 49 salariés', codes: ['11', '12'] },
   { libelle: '50 salariés et plus', codes: ['21', '22', '31', '32', '41', '42', '51', '52', '53'] }
 ];
-// « 1er juillet 2026 » et non « 1 juillet 2026 »
+// « 1er juillet 2026 » et non « 1 juillet 2026 »
 const dateFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '');
 const effectifLbb = (i) => (i?.headcount_min != null ? `${nombre(i.headcount_min)}${i.headcount_max != null && i.headcount_max !== i.headcount_min ? ` à ${nombre(i.headcount_max)}` : ''} salariés (La Bonne Boîte)` : 'Effectif non connu');
 const effectif = (e) => (e.tranche_effectif ? `${TRANCHES[e.tranche_effectif] || e.tranche_effectif}${e.annee_effectif ? ` (${e.annee_effectif})` : ''}` : 'Effectif non connu');
@@ -49,7 +52,7 @@ const COURRIEL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function vueProspection(ref, params = {}) {
   const idx = index(ref);
-  // Métiers du BMO (code → libellé, projets dans toute l'Aude), pour le filtre « Métier ».
+  // Métiers du BMO (code → libellé, projets dans toute l'Aude), pour le filtre « Métier ».
   const metiersBmo = new Map();
   for (const l of ref.bmo) {
     const m = metiersBmo.get(l.metier_code) || { code: l.metier_code, libelle: l.metiers?.libelle || l.metier_code, projets: 0 };
@@ -69,6 +72,8 @@ export function vueProspection(ref, params = {}) {
     // La Bonne Boîte (lot FT2) : résultats pour le métier et la zone, mode de zone, potentiels des fiches, arrêts proches.
     lbb: null, rayon: RAYON_DEFAUT, modeZone: 'rayon', seulLbb: false, potentiels: new Map(), arrets: new Map()
   };
+  // Onglet du groupe « Quoi ? » : par métier (BMO) ou par domaine d'activité (sections et divisions NAF).
+  etat.quoi = etat.section ? 'secteur' : 'metier';
 
   const nbSiae = ref.structures.filter(estSiae).length;
   let trajet = null; // outils de la carte (Temps de trajet, Transports, Vérifier un trajet), installés au montage
@@ -82,28 +87,48 @@ export function vueProspection(ref, params = {}) {
       <div class="filtres">
         ${barreCarte('emploi', etat.bassin, bassins)}
         <div class="panneau-filtres">
-          <div class="filtre-ligne ligne-zoom" role="group" aria-label="Zone">
-            <span class="filtre-libelle">Zone</span>
-            <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
-            ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
-          </div>
-          <form class="filtre-ligne filtres-prospection" data-action="chercher" role="search" aria-label="Rechercher des entreprises">
-            <span class="filtre-libelle">Chercher</span>
-            <label class="choix"><span class="visuellement-cache">Commune</span><select name="commune" id="p-commune"></select></label>
-            <label class="choix"><span class="visuellement-cache">Métier qui recrute (BMO)</span><select name="metier" id="p-metier"><option value="">Tous les métiers (BMO)</option></select></label>
-            <label class="choix"><span class="visuellement-cache">Secteur</span><select name="section" id="p-section"><option value="">Tous les secteurs</option></select></label>
-            <label class="choix"><span class="visuellement-cache">Activité</span><select name="division" id="p-division" disabled><option value="">Toutes les activités</option></select></label>
-            <label class="choix"><span class="visuellement-cache">Taille</span>
-              <select name="taille" id="p-taille">
-                <option value="">Toutes tailles (1 salarié et plus)</option>
-                <option value="10">10 salariés et plus</option>
-                <option value="50">50 salariés et plus</option>
-              </select>
-            </label>
-            <label class="choix choix-texte"><span class="visuellement-cache">Nom de l'entreprise</span><input name="texte" id="p-texte" type="search" placeholder="Nom (3 lettres au moins)" autocomplete="off"></label>
-            <label class="case-filtre"><input type="checkbox" name="inconnus" id="p-inconnus">Avec les employeurs à effectif non connu</label>
-            <button type="button" class="pilule pilule-structures" data-action="siae" aria-pressed="false" title="Chantiers d'insertion (ACI), entreprises d'insertion (EI), intérim d'insertion (ETTI), associations intermédiaires (AI), GEIQ">${icon('emploi', 16)}Structures d'insertion (${nombre(nbSiae)})</button>
-            <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false">${icon('passerelles', 16)}Afficher aussi les structures</button>
+          <form class="filtres-prospection" data-action="chercher" role="search" aria-label="Rechercher des entreprises">
+            <div class="resume-choix" id="resume-choix" aria-live="polite"></div>
+            <div class="groupes-filtres">
+            <fieldset class="groupe-filtre">
+              <legend>${icon('repere', 16)}Où ?</legend>
+              <div class="ligne-zoom pilules-bassin" role="group" aria-label="Bassin">
+                <button type="button" class="pilule pilule-zoom" data-bassin="">Toute l'Aude</button>
+                ${bassins.map((b) => `<button type="button" class="pilule pilule-zoom" data-bassin="${esc(b.code)}">${esc(b.nom_affiche)}</button>`).join('')}
+              </div>
+              <div id="p-commune-champ"></div>
+            </fieldset>
+            <fieldset class="groupe-filtre">
+              <legend>${icon('emploi', 16)}Quoi ?</legend>
+              <div class="onglets-quoi" role="group" aria-label="Chercher par">
+                <button type="button" class="onglet-quoi" data-action="quoi" data-valeur="metier" aria-pressed="true">Par métier</button>
+                <button type="button" class="onglet-quoi" data-action="quoi" data-valeur="secteur" aria-pressed="false">Par domaine d'activité</button>
+              </div>
+              <div class="quoi-metier" id="p-metier-champ"></div>
+              <div class="quoi-secteur" hidden>
+                <label class="choix"><span class="visuellement-cache">Domaine d'activité</span><select name="section" id="p-section"><option value="">Tous les domaines</option></select></label>
+                <label class="choix"><span class="visuellement-cache">Activité précise</span><select name="division" id="p-division" disabled><option value="">Activité précise (choisir d'abord un domaine)</option></select></label>
+              </div>
+            </fieldset>
+            <fieldset class="groupe-filtre">
+              <legend>${icon('entreprise', 16)}Quelles entreprises ?</legend>
+              <div class="pilules-taille" role="group" aria-label="Taille de l'entreprise">
+                <button type="button" class="pilule pilule-choix" data-action="taille" data-valeur="" aria-pressed="true">Toutes tailles</button>
+                <button type="button" class="pilule pilule-choix" data-action="taille" data-valeur="10" aria-pressed="false">10 salariés et +</button>
+                <button type="button" class="pilule pilule-choix" data-action="taille" data-valeur="50" aria-pressed="false">50 salariés et +</button>
+              </div>
+              <label class="choix choix-texte"><span class="visuellement-cache">Nom de l'entreprise</span><input name="texte" id="p-texte" type="search" placeholder="Nom de l'entreprise (3 lettres au moins)" autocomplete="off"></label>
+              <details class="plus-options">
+                <summary>Plus d'options</summary>
+                <label class="case-filtre"><input type="checkbox" name="inconnus" id="p-inconnus">Inclure les employeurs à effectif non connu</label>
+              </details>
+            </fieldset>
+            </div>
+            <div class="afficher-aussi" role="group" aria-label="Afficher aussi sur la carte">
+              <span class="afficher-aussi-titre">Afficher aussi sur la carte :</span>
+              <button type="button" class="pilule pilule-structures" data-action="siae" aria-pressed="false" title="Chantiers d'insertion (ACI), entreprises d'insertion (EI), intérim d'insertion (ETTI), associations intermédiaires (AI), GEIQ">${icon('emploi', 16)}Structures d'insertion (${nombre(nbSiae)})</button>
+              <button type="button" class="pilule pilule-structures" data-action="structures" aria-pressed="false">${icon('passerelles', 16)}Toutes les structures</button>
+            </div>
           </form>
           ${BOUTON_VOIR_CARTE}
         </div>
@@ -158,14 +183,14 @@ export function vueProspection(ref, params = {}) {
       <span class="sur-titre">Thème Emploi</span>
       <h2>Trouver des entreprises</h2>
       ${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : ''}
-      <p class="aide">Choisissez un secteur, une commune ou tapez un nom : les entreprises s'affichent alors sur la carte et dans la liste.</p>
+      <p class="aide">Répondez à une question des filtres (Où ? Quoi ? ou le nom d'une entreprise) : les entreprises s'affichent alors sur la carte et dans la liste.</p>
       <div class="chiffres">
         <div class="ligne"><span>Effectif connu (1 salarié et plus)</span><strong>${c ? nombre(c.lot1) : '…'}</strong></div>
         <div class="ligne"><span>Employeurs à effectif non connu</span><strong>${c ? (c.lot2 ? nombre(c.lot2) : '[à venir]') : '…'}</strong></div>
       </div>
-      <p class="petite-note">Établissements actifs de l'Aude, base Sirene de l'INSEE. Les intérims et les auto-écoles sont dans les structures (bouton « Afficher aussi les structures »). Les établissements en diffusion partielle ne sont pas repris.</p>
-      <p class="aide">Le bouton « Structures d'insertion » montre les chantiers et entreprises d'insertion, l'intérim d'insertion, les associations intermédiaires et les GEIQ, sans recherche préalable.</p>
-      <div class="rubrique"><strong>Métiers qui recrutent</strong><span>Choisissez un métier dans le filtre « Métier (BMO) » : la recherche montre les entreprises des secteurs où il s'exerce. La fiche d'une entreprise indique aussi les métiers qui recrutent dans son secteur (rapprochement indicatif).</span></div>
+      <p class="petite-note">Établissements actifs de l'Aude, base Sirene de l'INSEE. Les intérims et les auto-écoles sont dans les structures (bouton « Toutes les structures », sous les filtres). Les établissements en diffusion partielle ne sont pas repris.</p>
+      <p class="aide">Le bouton « Structures d'insertion » montre les chantiers et entreprises d'insertion, l'intérim d'insertion, les associations intermédiaires et les GEIQ, sans recherche préalable.</p>
+      <div class="rubrique"><strong>Métiers qui recrutent</strong><span>Tapez un métier dans « Quoi ? », onglet « Par métier » : la recherche montre les entreprises des secteurs où il s'exerce. La fiche d'une entreprise indique aussi les métiers qui recrutent dans son secteur (rapprochement indicatif).</span></div>
       <div class="rubrique"><strong>Entreprises qui peuvent recruter</strong><span>Avec un métier et une commune (ou un bassin, ou une zone « Temps de trajet »), La Bonne Boîte de France Travail signale les établissements susceptibles d'embaucher pour ce métier. C'est une prévision, pas une offre d'emploi.</span></div>`;
   }
 
@@ -248,7 +273,7 @@ export function vueProspection(ref, params = {}) {
     const offres = motCle() ? lienOffresZone(motCle(), l?.zone || null) : null;
     const offresHtml = offres?.url ? `<div class="lbb-offres">
         <a class="bouton bouton-secondaire bouton-petit" href="${esc(offres.url)}" target="_blank" rel="noopener">${icon('emploi', 16)}Voir les offres en cours</a>
-        <span class="horaires">Sur francetravail.fr : recherche « ${esc(motCle())} » ${esc(offres.lieu)}, offres des sites partenaires comprises.${offres.note ? ` ${esc(offres.note)}` : ''} Les offres ne sont pas reliées aux entreprises ci-dessous.</span>
+        <span class="horaires">Sur francetravail.fr : recherche « ${esc(motCle())} » ${esc(offres.lieu)}, offres des sites partenaires comprises.${offres.note ? ` ${esc(offres.note)}` : ''} Les offres ne sont pas reliées aux entreprises ci-dessous.</span>
       </div>` : '';
     const dateDonnees = l?.donneesDu ? new Date(l.donneesDu).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '';
     return `<div class="bloc-lbb">
@@ -317,7 +342,7 @@ export function vueProspection(ref, params = {}) {
     const code = e.commune_insee || e.lbb?.citycode;
     if (!motCle() || !code) return '';
     const url = lienOffres(motCle(), { insee: code, rayon: RAYON_FICHE });
-    return `<a href="${esc(url)}" target="_blank" rel="noopener">Offres « ${esc(motCle())} » à ${RAYON_FICHE} km autour de ${esc(villeDe(e) || 'cette commune')} (francetravail.fr)</a>
+    return `<a href="${esc(url)}" target="_blank" rel="noopener">Offres « ${esc(motCle())} » à ${RAYON_FICHE} km autour de ${esc(villeDe(e) || 'cette commune')} (francetravail.fr)</a>
         <span class="horaires">Offres du métier dans le secteur, pas forcément de cet établissement.</span>`;
   }
 
@@ -466,29 +491,41 @@ export function vueProspection(ref, params = {}) {
       let detruit = false;
 
       // Structures masquées sauf si un bouton est activé (l'hébergement temporaire reste masqué) :
-      // « Afficher aussi les structures » les montre toutes, « Structures d'insertion » seulement celles-là.
+      // « Toutes les structures » les montre toutes, « Structures d'insertion » seulement celles-là.
       const masques = () => new Set(Object.keys(TYPES).filter((k) => !(etat.structures || etat.siae) || k === 'hebergement'));
       const garder = () => (!etat.structures && etat.siae ? estSiae : null);
 
+      // Commune et métier : champs « tapez les premières lettres » (src/lib/champ-liste.js).
+      const champCommune = creerChampListe(racine.querySelector('#p-commune-champ'), {
+        id: 'p-commune', libelle: 'Commune', placeholder: 'Commune : tapez les premières lettres',
+        videTexte: 'Aucune commune de ce nom dans la zone choisie',
+        options: () => communesTriees.filter((c) => !etat.bassin || c.bassin_code === etat.bassin)
+          .map((c) => ({ valeur: c.code_insee, libelle: c.nom, detail: idx.bassin.get(c.bassin_code)?.nom_affiche || '' })),
+        surChoix: (v) => { etat.commune = v; chercher(); }
+      });
+      const champMetier = creerChampListe(racine.querySelector('#p-metier-champ'), {
+        id: 'p-metier', libelle: 'Métier', placeholder: 'Métier : tapez (ex. cuisinier, maçon)',
+        videTexte: 'Aucun métier trouvé : essayez un autre mot',
+        options: () => [...metiersBmo.values()].filter((m) => etat.liens?.metierDivisions.get(m.code)?.size)
+          .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))
+          .map((m) => ({
+            valeur: m.code, libelle: m.libelle, detail: `${nombre(m.projets)} projets d'embauche dans l'Aude`,
+            motsCles: [MOTS_CLES[m.code], ...(etat.liens?.metierRomes.get(m.code) || []).map((r) => r.libelle)].filter(Boolean).join(' ')
+          })),
+        surChoix: (v) => { etat.metier = v; chercher(); }
+      });
       function remplirCommunes() {
-        const liste = communesTriees.filter((c) => !etat.bassin || c.bassin_code === etat.bassin);
-        if (etat.commune && !liste.some((c) => c.code_insee === etat.commune)) etat.commune = '';
-        form.commune.innerHTML = '<option value="">Toutes les communes</option>'
-          + liste.map((c) => `<option value="${esc(c.code_insee)}"${c.code_insee === etat.commune ? ' selected' : ''}>${esc(c.nom)}</option>`).join('');
+        if (etat.commune && !communesTriees.some((c) => c.code_insee === etat.commune && (!etat.bassin || c.bassin_code === etat.bassin))) etat.commune = '';
+        champCommune.definir(etat.commune);
       }
-      function remplirMetiers() {
-        const avecLien = [...metiersBmo.values()].filter((m) => etat.liens?.metierDivisions.get(m.code)?.size)
-          .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'));
-        form.metier.innerHTML = '<option value="">Tous les métiers (BMO)</option>'
-          + avecLien.map((m) => `<option value="${esc(m.code)}"${m.code === etat.metier ? ' selected' : ''}>${esc(m.libelle)} (${nombre(m.projets)} projets)</option>`).join('');
-      }
+      function remplirMetiers() { champMetier.definir(etat.metier); }
       function remplirNaf() {
         if (!etat.naf) return;
-        form.section.innerHTML = '<option value="">Tous les secteurs</option>'
+        form.section.innerHTML = '<option value="">Tous les domaines</option>'
           + etat.naf.sections.map((s) => `<option value="${esc(s.code)}"${s.code === etat.section ? ' selected' : ''}>${esc(s.libelle)}</option>`).join('');
         const divisions = etat.naf.divisions.filter((d) => d.parent === etat.section);
         form.division.disabled = !etat.section;
-        form.division.innerHTML = '<option value="">Toutes les activités</option>'
+        form.division.innerHTML = `<option value="">${etat.section ? 'Toutes les activités du domaine' : "Activité précise (choisir d'abord un domaine)"}</option>`
           + divisions.map((d) => `<option value="${esc(d.code)}"${d.code === etat.division ? ' selected' : ''}>${esc(d.libelle)}</option>`).join('');
       }
 
@@ -666,10 +703,11 @@ export function vueProspection(ref, params = {}) {
         racine.querySelectorAll('[data-bassin]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.bassin || null) === etat.bassin)));
         racine.querySelector('[data-action="structures"]').setAttribute('aria-pressed', String(etat.structures));
         racine.querySelector('[data-action="siae"]').setAttribute('aria-pressed', String(etat.siae));
+        majFiltres();
         racine.querySelectorAll('.pilule-theme[href]').forEach((a) => { a.href = lienTheme(new URLSearchParams(a.getAttribute('href').split('?')[1]).get('theme'), etat.bassin); });
         racine.querySelector('#encart-nom').textContent = nomZone();
         const n = listeAffichee().length;
-        racine.querySelector('#encart-nb').textContent = !criteres() ? (etat.siae ? `${nombre(nbSiae)} structures d'insertion dans l'Aude · choisissez un secteur pour les entreprises` : 'Choisissez un secteur ou une commune')
+        racine.querySelector('#encart-nb').textContent = !criteres() ? (etat.siae ? `${nombre(nbSiae)} structures d'insertion dans l'Aude · choisissez un métier ou un domaine pour les entreprises` : 'Choisissez une commune, un métier ou un domaine')
           : etat.chargement ? 'Recherche…' : etat.seulLbb && lbbPret() ? `${nombre(n)} entreprise${n > 1 ? 's' : ''} qui peu${n > 1 ? 'vent' : 't'} recruter`
             : `${nombre(n)} entreprise${n > 1 ? 's' : ''} sur la carte`;
         racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.metier ? metiersBmo.get(etat.metier)?.libelle : '', etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
@@ -677,6 +715,43 @@ export function vueProspection(ref, params = {}) {
         fiche.classList.toggle('resultats', criteres() && !etat.selection && !etat.liste);
         fiche.innerHTML = htmlFiche();
         carte.filtrer(masques(), etat.selection, false, garder());
+      }
+
+      // Onglets « Quoi ? », boutons de taille et étiquettes « Vos choix ».
+      function majFiltres() {
+        racine.querySelectorAll('[data-action="quoi"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.valeur === etat.quoi)));
+        racine.querySelector('.quoi-metier').hidden = etat.quoi !== 'metier';
+        racine.querySelector('.quoi-secteur').hidden = etat.quoi !== 'secteur';
+        racine.querySelectorAll('[data-action="taille"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.valeur === etat.taille)));
+        const choix = [];
+        if (etat.bassin) choix.push(['bassin', `Bassin : ${idx.bassin.get(etat.bassin)?.nom_affiche || ''}`]);
+        if (etat.commune) choix.push(['commune', `Commune : ${idx.nomCommune.get(etat.commune) || ''}`]);
+        if (etat.metier) choix.push(['metier', `Métier : ${nomMetier()}`]);
+        if (etat.section) choix.push(['section', `Domaine : ${libelleNaf(etat.section)}`]);
+        if (etat.division) choix.push(['division', `Activité : ${libelleNaf(etat.division)}`]);
+        if (etat.taille) choix.push(['taille', `${etat.taille} salariés et +`]);
+        if (etat.texte.length >= 3) choix.push(['texte', `Nom : « ${etat.texte} »`]);
+        if (etat.inconnus) choix.push(['inconnus', 'Avec effectif non connu']);
+        if (etat.siae) choix.push(['siae', "Structures d'insertion"]);
+        if (etat.structures) choix.push(['structures', 'Toutes les structures']);
+        racine.querySelector('#resume-choix').innerHTML = choix.length
+          ? `<span class="resume-choix-titre">Vos choix :</span>${choix.map(([cle, texte]) => `<button type="button" class="etiquette-choix" data-action="retirer-choix" data-valeur="${cle}" aria-label="Retirer : ${esc(texte)}"><span>${esc(texte)}</span>${icon('fermer', 14)}</button>`).join('')}${choix.length > 1 ? '<button type="button" class="lien-tout-effacer" data-action="tout-effacer">Tout effacer</button>' : ''}`
+          : '';
+      }
+
+      // Retire un choix (étiquette ×) ; renvoie vrai s'il faut relancer la recherche.
+      function retirerChoix(cle) {
+        if (cle === 'bassin') { choisirBassin(''); return false; }
+        if (cle === 'commune') { etat.commune = ''; champCommune.definir(''); }
+        if (cle === 'metier') { etat.metier = ''; champMetier.definir(''); }
+        if (cle === 'section') { etat.section = ''; etat.division = ''; remplirNaf(); }
+        if (cle === 'division') { etat.division = ''; remplirNaf(); }
+        if (cle === 'taille') etat.taille = '';
+        if (cle === 'texte') { etat.texte = ''; form.texte.value = ''; }
+        if (cle === 'inconnus') { etat.inconnus = false; form.inconnus.checked = false; }
+        if (cle === 'siae') { etat.siae = false; maj(); return false; }
+        if (cle === 'structures') { etat.structures = false; maj(); return false; }
+        return true;
       }
 
       async function chercher() {
@@ -737,6 +812,23 @@ export function vueProspection(ref, params = {}) {
           return;
         }
         if (action === 'suivre') return suivre();
+        if (action === 'quoi') {
+          const v = a.dataset.valeur === 'secteur' ? 'secteur' : 'metier';
+          if (v === etat.quoi) return;
+          etat.quoi = v;
+          // Un seul mode à la fois : on retire le critère de l'autre onglet pour ne rien laisser de caché.
+          const avait = v === 'secteur' ? Boolean(etat.metier) : Boolean(etat.section || etat.division);
+          if (v === 'secteur') { etat.metier = ''; champMetier.definir(''); } else { etat.section = ''; etat.division = ''; remplirNaf(); }
+          return avait ? chercher() : maj();
+        }
+        if (action === 'taille') { etat.taille = a.dataset.valeur || ''; return chercher(); }
+        if (action === 'retirer-choix') { if (retirerChoix(a.dataset.valeur)) chercher(); return; }
+        if (action === 'tout-effacer') {
+          ['commune', 'metier', 'section', 'taille', 'texte', 'inconnus'].forEach(retirerChoix);
+          etat.siae = false; etat.structures = false;
+          if (etat.bassin) return choisirBassin('');
+          return chercher();
+        }
         if (action === 'lbb-rayon') { etat.rayon = Number(a.dataset.valeur) || RAYON_DEFAUT; return chargerLbb(); }
         if (action === 'lbb-mode') { etat.modeZone = a.dataset.valeur === 'trajet' ? 'trajet' : 'rayon'; return chargerLbb(); }
         if (action === 'lbb-reessayer') return chargerLbb(true);
@@ -766,7 +858,7 @@ export function vueProspection(ref, params = {}) {
           basculerFiltres(racine, filtres);
         }
       };
-      // « Suivre » : ajoute l'entreprise ou la structure ouverte au suivi de la prospection.
+      // « Suivre » : ajoute l'entreprise ou la structure ouverte au suivi de la prospection.
       async function suivre() {
         const en = entreprise(etat.selection);
         const st = en ? null : structure(etat.selection);
@@ -784,12 +876,9 @@ export function vueProspection(ref, params = {}) {
       const surChangement = (e) => {
         const f = e.target;
         if (!form.contains(f)) return; // les champs de la fiche ne relancent pas la recherche
-        if (f.name === 'texte') return; // le nom est cherché pendant la frappe (voir surSaisie)
-        if (f.name === 'metier') etat.metier = f.value;
+        if (!f.name || f.name === 'texte') return; // champs « tapez les lettres » : voir creerChampListe ; le nom : voir surSaisie
         if (f.name === 'section') { etat.section = f.value; etat.division = ''; remplirNaf(); }
         if (f.name === 'division') etat.division = f.value;
-        if (f.name === 'commune') etat.commune = f.value;
-        if (f.name === 'taille') etat.taille = f.value;
         if (f.name === 'inconnus') etat.inconnus = f.checked;
         chercher();
       };

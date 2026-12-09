@@ -3,7 +3,7 @@
 // Format testé le 9 décembre 2026 : https://candidat.francetravail.fr/offres/recherche?motsCles=…&lieux=…&rayon=…
 //   – lieux : code INSEE de la commune (11069), département avec D (11D), région avec R ;
 //   – rayon : km à vol d'oiseau autour de la commune ;
-//   – motsCles : un code ROME donne très peu de résultats (G1602 à Carcassonne, 20 km : 2 offres ; « cuisinier » : 24),
+//   – motsCles : un code ROME donne très peu de résultats (G1602 à Carcassonne, 20 km : 2 offres ; « cuisinier » : 24),
 //     on utilise donc un mot-clé simple par métier du BMO (table ci-dessous), à relire par Ophélie.
 //   – offresPartenaires=true : offres des sites partenaires incluses (choix d'Ophélie).
 
@@ -63,7 +63,7 @@ export const MOTS_CLES = {
   W0X80: 'professeur des écoles', W0X90: 'professeur', W1X80: 'formateur'
 };
 
-// Mot-clé de secours : première partie du libellé (avant la virgule, « et » ou une parenthèse).
+// Mot-clé de secours : première partie du libellé (avant la virgule, « et » ou une parenthèse).
 export function motCleDepuisLibelle(libelle = '') {
   return String(libelle).split(/,| et |\(| - /)[0].trim();
 }
@@ -89,7 +89,7 @@ export function lienOffres(motCle, lieu = { departement: '11' }) {
   return `${BASE}?${p.toString().replace(/\+/g, '%20')}`;
 }
 
-// Lien pour une zone du bloc « Qui peut recruter ? » (zoneCommune, zoneBassin, zoneTrajet de france-travail.js) ;
+// Lien pour une zone du bloc « Qui peut recruter ? » (zoneCommune, zoneBassin, zoneTrajet de france-travail.js) ;
 // sans zone : toute l'Aude. Renvoie { url, lieu, note }.
 export function lienOffresZone(motCle, zone) {
   if (!zone?.citycode) return { url: lienOffres(motCle, { departement: '11' }), lieu: "dans toute l'Aude", note: '' };

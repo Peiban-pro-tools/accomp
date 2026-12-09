@@ -1,0 +1,66 @@
+/* Thème Emploi : filtres regroupés en trois questions (Où ? Quoi ? Quelles entreprises ?), 9 décembre 2026. */
+.filtres-prospection { display: flex; flex-direction: column; gap: 10px; }
+.filtres-prospection .groupes-filtres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.groupe-filtre { margin: 0; min-width: 0; border: 1px solid var(--bordure); border-radius: 14px; background: #FFFFFF; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.groupe-filtre legend { float: left; width: 100%; padding: 0; margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font-family: var(--titre); font-size: 15px; font-weight: 600; color: var(--texte); }
+.groupe-filtre legend svg { color: var(--accent); }
+.groupe-filtre legend + * { clear: both; }
+.panneau-filtres .groupe-filtre .ligne-zoom { display: flex; flex-wrap: wrap; gap: 6px; }
+.groupe-filtre .pilule { height: 32px; padding: 0 12px; font-size: 13px; cursor: pointer; }
+.pilule-choix[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.filtres-prospection .groupe-filtre .choix, .filtres-prospection .groupe-filtre .choix select, .filtres-prospection .groupe-filtre .choix input { width: 100%; max-width: none; }
+.filtres-prospection .groupe-filtre .choix select, .filtres-prospection .groupe-filtre .choix input { height: 40px; }
+.quoi-secteur { display: flex; flex-direction: column; gap: 8px; }
+.quoi-secteur[hidden], .quoi-metier[hidden] { display: none; }
+
+/* Onglets « Par métier » / « Par domaine d'activité » */
+.onglets-quoi { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; background: #EFEDE6; border-radius: 10px; }
+.onglet-quoi { height: 32px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--texte-2); cursor: pointer; padding: 0 6px; }
+.onglet-quoi[aria-pressed="true"] { background: #FFFFFF; color: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+/* Champ « tapez les premières lettres » */
+.champ-liste { position: relative; width: 100%; }
+.champ-liste-saisie { position: relative; }
+.champ-liste input { width: 100%; height: 40px; border: 1.5px solid var(--bordure-champ); border-radius: 10px; padding: 0 34px 0 34px; font: inherit; font-size: 14px; background: #FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F665F' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 11px center; color: var(--texte); box-sizing: border-box; }
+.champ-liste input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
+.champ-liste.rempli input { border-color: var(--accent); background-color: var(--accent-doux); font-weight: 600; }
+.champ-liste-effacer { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; font-size: 20px; line-height: 1; color: var(--texte-2); cursor: pointer; }
+.champ-liste-effacer:hover { background: #EFEDE6; color: var(--texte); }
+.champ-liste-propositions { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1300; margin: 0; padding: 4px; list-style: none; background: #FFFFFF; border: 1px solid var(--bordure-champ); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); max-height: 300px; overflow-y: auto; }
+.champ-liste-propositions[hidden] { display: none; }
+.champ-liste-propositions li { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.champ-liste-propositions li small { font-size: 12px; color: var(--texte-2); }
+.champ-liste-propositions li[aria-selected="true"] { background: var(--accent-doux); color: var(--accent); }
+.champ-liste-propositions li.vide { cursor: default; color: var(--texte-2); }
+
+/* Taille, nom, plus d'options */
+.pilules-taille { display: flex; flex-wrap: wrap; gap: 6px; }
+.plus-options summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); width: fit-content; }
+.plus-options[open] summary { margin-bottom: 4px; }
+
+/* Afficher aussi sur la carte */
+.afficher-aussi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.afficher-aussi-titre { font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.afficher-aussi .pilule { cursor: pointer; }
+
+/* Vos choix : étiquettes avec × */
+.resume-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.resume-choix:empty { display: none; }
+.resume-choix-titre { font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.etiquette-choix { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 8px 0 12px; border: 0; border-radius: 999px; background: var(--accent); color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.etiquette-choix span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etiquette-choix svg { flex: none; opacity: .85; }
+.etiquette-choix:hover svg { opacity: 1; }
+.lien-tout-effacer { border: 0; background: none; padding: 0 4px; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 1100px) {
+  .filtres-prospection .groupes-filtres { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .filtres-prospection .groupes-filtres { grid-template-columns: 1fr; }
+  .groupe-filtre { border: 0; padding: 0; gap: 10px; }
+  .groupe-filtre + .groupe-filtre { border-top: 1px solid var(--bordure); padding-top: 14px; }
+  .champ-liste input, .filtres-prospection .groupe-filtre .choix select, .filtres-prospection .groupe-filtre .choix input { height: 44px; font-size: 16px; }
+  .groupe-filtre .pilule { height: 36px; }
+  .onglet-quoi { height: 36px; }
+}
