@@ -9,6 +9,7 @@ import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone, MODES as MODES_TRAJET } from '../lib/trajet.js';
 import { entreprisesQuiRecrutent, potentielEtablissement, arretProche, niveau, scoreTexte, zoneCommune, zoneBassin, zoneTrajet, RAYONS, RAYON_DEFAUT, RAYON_ARRET_M } from '../lib/france-travail.js';
+import { motCleOffres, lienOffres, lienOffresZone, RAYON_FICHE } from '../lib/offres-francetravail.js';
 import './emploi-lbb.css';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
 import { lienTheme, estSiae, barreCarte, BOUTON_VOIR_CARTE, brancherBarre, synchroniserZoom, basculerFiltres } from '../lib/themes.js';
@@ -126,6 +127,7 @@ export function vueProspection(ref, params = {}) {
   const lbbPret = () => Boolean(etat.lbb?.items);
   const itemLbb = (siret) => etat.lbb?.parSiret?.get(siret) || null;
   const nomMetier = () => metiersBmo.get(etat.metier)?.libelle || '';
+  const motCle = () => (etat.metier ? motCleOffres(etat.metier, nomMetier()) : '');
   const villeDe = (e) => idx.nomCommune.get(e.commune_insee) || e.ville || '';
   // Établissements repérés par La Bonne Boîte, dans leur ordre (du plus fort au plus faible potentiel).
   const listeLbb = () => (etat.lbb?.items || []).map((i) => (etat.resultats?.find((e) => e.siret === i.siret)) || etat.lbb.enBase.get(i.siret) || etat.lbb.horsBase.find((e) => e.siret === i.siret)).filter(Boolean);
@@ -242,11 +244,18 @@ export function vueProspection(ref, params = {}) {
         ${l.items.length ? `<label class="lbb-case"><input type="checkbox" data-action="lbb-seul"${etat.seulLbb ? ' checked' : ''}>Seulement les entreprises repérées par La Bonne Boîte (classées par potentiel)</label>` : ''}
         ${l.tronque ? '<span class="horaires">Lecture limitée (8 codes ROME et 500 établissements par code au plus) : précisez la zone.</span>' : ''}`;
     }
+    // Lot FT3 : lien vers les offres en cours sur francetravail.fr (même zone ; toute l'Aude si aucune zone).
+    const offres = motCle() ? lienOffresZone(motCle(), l?.zone || null) : null;
+    const offresHtml = offres?.url ? `<div class="lbb-offres">
+        <a class="bouton bouton-secondaire bouton-petit" href="${esc(offres.url)}" target="_blank" rel="noopener">${icon('emploi', 16)}Voir les offres en cours sur francetravail.fr</a>
+        <span class="horaires">Recherche « ${esc(motCle())} » ${esc(offres.lieu)}, offres des sites partenaires comprises.${offres.note ? ` ${esc(offres.note)}` : ''} Les offres ne sont pas reliées aux entreprises ci-dessous.</span>
+      </div>` : '';
     const dateDonnees = l?.donneesDu ? new Date(l.donneesDu).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '';
     return `<div class="bloc-lbb">
       <strong>${icon('emploi', 16)}Qui peut recruter pour ce métier ?</strong>
       ${zoneHtml}
       ${etatHtml}
+      ${offresHtml}
       ${l?.items?.length ? `<div class="lbb-legende"><span><i style="background:#2E6B3F"></i>Fort potentiel</span><span><i style="background:#8DBE95"></i>Peut recruter</span><span><i style="background:#FFFFFF;border:1.5px dashed #5F665F"></i>Absente de la base d'accomp</span></div>` : ''}
       <span class="horaires">La Bonne Boîte (France Travail) : prévision tirée des embauches passées, pas une offre d'emploi. Utile pour cibler une candidature spontanée.${l?.romes?.length ? ` Codes ROME : ${esc(l.romes.join(', '))}.` : ''}${dateDonnees ? ` Lu le ${esc(dateDonnees)}.` : ''} Pas de transports en commun dans la zone du temps de trajet : voir « Vérifier un trajet » sur chaque fiche.</span>
     </div>`;
@@ -297,9 +306,19 @@ export function vueProspection(ref, params = {}) {
       <div class="rubrique rubrique-contacts"><strong>Pour aller plus loin</strong>
         <a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${esc(e.siret)}" target="_blank" rel="noopener">Fiche sur l'Annuaire des entreprises</a>
         <a href="https://www.google.com/search?q=${encodeURIComponent(`${e.nom} ${i.city || ''}`)}" target="_blank" rel="noopener">Chercher un site ou un téléphone</a>
+        ${lienOffresFiche(e)}
       </div>
       <p class="petite-note">Source : La Bonne Boîte (France Travail). SIRET ${esc(e.siret)}. Pour suivre cet établissement, ajoutez-le à la main dans la page Prospection.</p>
       ${etat.liste ? '<div class="fiche-actions"><button type="button" class="bouton bouton-secondaire" data-action="retour-liste">Retour à la liste</button></div>' : ''}`;
+  }
+
+  // Lot FT3 : offres du métier choisi autour de la commune de l'établissement (pas les offres de l'établissement lui-même).
+  function lienOffresFiche(e) {
+    const code = e.commune_insee || e.lbb?.citycode;
+    if (!motCle() || !code) return '';
+    const url = lienOffres(motCle(), { insee: code, rayon: RAYON_FICHE });
+    return `<a href="${esc(url)}" target="_blank" rel="noopener">Offres « ${esc(motCle())} » à ${RAYON_FICHE} km autour de ${esc(villeDe(e) || 'cette commune')} (francetravail.fr)</a>
+        <span class="horaires">Offres du métier dans le secteur, pas forcément de cet établissement.</span>`;
   }
 
   function htmlEntreprise(e) {
@@ -322,6 +341,7 @@ export function vueProspection(ref, params = {}) {
       <div class="rubrique rubrique-contacts"><strong>Pour aller plus loin</strong>
         <a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${esc(e.siret)}" target="_blank" rel="noopener">Fiche sur l'Annuaire des entreprises</a>
         <a href="https://www.google.com/search?q=${recherche}" target="_blank" rel="noopener">Chercher un site ou un téléphone</a>
+        ${lienOffresFiche(e)}
       </div>
       <p class="petite-note">Source : base Sirene (INSEE)${e.date_maj_sirene ? `, mise à jour du ${esc(dateFr(e.date_maj_sirene))}` : ''}. SIRET ${esc(e.siret)}.</p>
       <div class="fiche-actions">
@@ -557,7 +577,7 @@ export function vueProspection(ref, params = {}) {
         const zone = zoneLbb();
         if (!romes.length || !zone) {
           compteurLbb++;
-          etat.lbb = romes.length ? { besoinZone: true } : { sansRome: true };
+          etat.lbb = romes.length ? { besoinZone: true } : { sansRome: true, zone }; // zone gardée pour le lien des offres (FT3)
           etat.seulLbb = false;
           majCarte(); maj();
           return;
