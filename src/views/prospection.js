@@ -247,8 +247,8 @@ export function vueProspection(ref, params = {}) {
     // Lot FT3 : lien vers les offres en cours sur francetravail.fr (même zone ; toute l'Aude si aucune zone).
     const offres = motCle() ? lienOffresZone(motCle(), l?.zone || null) : null;
     const offresHtml = offres?.url ? `<div class="lbb-offres">
-        <a class="bouton bouton-secondaire bouton-petit" href="${esc(offres.url)}" target="_blank" rel="noopener">${icon('emploi', 16)}Voir les offres en cours sur francetravail.fr</a>
-        <span class="horaires">Recherche « ${esc(motCle())} » ${esc(offres.lieu)}, offres des sites partenaires comprises.${offres.note ? ` ${esc(offres.note)}` : ''} Les offres ne sont pas reliées aux entreprises ci-dessous.</span>
+        <a class="bouton bouton-secondaire bouton-petit" href="${esc(offres.url)}" target="_blank" rel="noopener">${icon('emploi', 16)}Voir les offres en cours</a>
+        <span class="horaires">Sur francetravail.fr : recherche « ${esc(motCle())} » ${esc(offres.lieu)}, offres des sites partenaires comprises.${offres.note ? ` ${esc(offres.note)}` : ''} Les offres ne sont pas reliées aux entreprises ci-dessous.</span>
       </div>` : '';
     const dateDonnees = l?.donneesDu ? new Date(l.donneesDu).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '';
     return `<div class="bloc-lbb">
