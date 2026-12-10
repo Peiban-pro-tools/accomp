@@ -274,3 +274,55 @@
   .sv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sv-tuile-nombre { font-size: 26px; }
 }
+
+/* Chantiers de prospection (plan de prospection, lot P1) */
+.ch-titre { flex-wrap: wrap; gap: 10px; }
+.ch-titre .aide { flex: 1 1 auto; }
+.ch-intro { margin: 0; max-width: 680px; }
+.ch-cartes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.ch-carte { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; text-align: left; background: #FFFFFF; border: 1px solid var(--bordure); border-left: 5px solid var(--t, var(--bordure)); border-radius: 12px; }
+.ch-carte:hover { border-color: var(--accent); border-left-color: var(--t, var(--accent)); }
+.ch-carte.sv-ouvert { background: var(--accent-doux); }
+.ch-inactif { opacity: .78; }
+.ch-carte-haut, .ch-carte-bas { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.ch-carte-bas { color: var(--texte-2); }
+.ch-carte > small { font-size: 13px; color: var(--texte-2); }
+.ch-intitule { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.ch-priorite { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; border: 1.5px solid var(--c); color: var(--c); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ch-avance { display: flex; flex-direction: column; gap: 4px; }
+.ch-avance-texte { font-size: 13px; }
+.ch-avance-texte strong { font-size: 15px; }
+.ch-barre { height: 10px; border-radius: 999px; background: #ECEAE3; overflow: hidden; }
+.ch-barre span { display: block; height: 100%; border-radius: 999px; background: var(--c, var(--accent)); min-width: 0; transition: width .3s; }
+.ch-atteinte { align-self: flex-start; font-size: 12px; font-weight: 600; color: #2E5A3C; background: #EDF4EE; border-radius: 999px; padding: 3px 10px; }
+.ch-etat { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ch-origine { font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.ch-proposition { background: #EDF4EE; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ch-proposition p { margin: 0; font-size: 14px; }
+.ch-bloc-avance { background: #F5F4EF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ch-bloc-avance .ch-barre { height: 14px; }
+.ch-echeance { margin: 0; font-size: 14px; font-weight: 600; }
+.ch-detail { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.ch-detail div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--bordure); padding: 3px 0; font-size: 13px; }
+.ch-detail dt { color: var(--texte-2); }
+.ch-detail dd { margin: 0; font-weight: 700; }
+.ch-contacts-bloc { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--bordure); padding-top: 12px; }
+.ch-contacts-bloc h3 { font-size: 16px; }
+.ch-contacts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ch-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--bordure); border-left: 4px solid var(--t, var(--bordure)); border-radius: 10px; background: #FFFFFF; }
+.ch-contact-nom { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; border: 0; background: none; padding: 4px 0; text-align: left; min-height: 40px; justify-content: center; }
+.ch-contact-nom strong { font-size: 14px; overflow-wrap: anywhere; }
+.ch-contact-nom small { font-size: 12px; color: var(--texte-2); }
+.ch-contact-nom:hover strong { color: var(--accent); text-decoration: underline; }
+.ch-rattacher { display: flex; flex-direction: column; gap: 6px; }
+.ch-metier-choisi { display: block; font-size: 12px; color: #2E5A3C; font-weight: 600; margin-top: 4px; }
+.ch-form [hidden] { display: none; }
+.ch-rubrique ul.ch-puces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ch-lien { border-left: 3px solid var(--t, var(--accent)); padding-left: 8px; color: var(--texte); text-align: left; font-weight: 600; }
+.ch-form-rattacher { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 760px) {
+  .ch-cartes { grid-template-columns: minmax(0, 1fr); }
+  .ch-titre .bouton { flex: 1 1 100%; }
+  .ch-detail { grid-template-columns: minmax(0, 1fr); }
+}
+.sv-filtres[data-action="filtrer-chantiers"] .sv-champ { flex: 0 1 320px; }

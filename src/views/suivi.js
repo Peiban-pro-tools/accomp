@@ -6,6 +6,10 @@ import { icon } from '../lib/icons.js';
 import { htmlBilan, exporterBilan, exporterJournal } from './suivi-bilan.js';
 import { htmlGuide } from './suivi-guide.js';
 import { htmlAgenda, deplacer } from './suivi-agenda.js';
+import { creerVueChantiers } from './suivi-chantiers.js';
+import { creerChampListe } from '../lib/champ-liste.js';
+import { chargerLiensMetiers, chargerAppellations } from '../lib/db.js';
+import { TYPES_CHANTIER, LIBELLE_TYPE_LONG, UNITES, listerChantiers, ajouterChantier, modifierChantier, supprimerChantier, listerRattachements, rattacher, detacher } from '../lib/chantiers.js';
 import { esc, nombre, index } from '../lib/outils.js';
 import {
   STATUTS, STATUT, TYPES_CONTACT, TYPES_COURTS, COULEURS_TYPE, RATTACHEMENTS, MOYENS, ENGAGEMENTS, ENGAGEMENT, ABOUTISSEMENTS, ABOUTISSEMENT, lireDelais, enregistrerDelais,
@@ -41,7 +45,13 @@ const PICTOS = {
   contact: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   suite: '<path d="M4 12h14M13 6l6 6-6 6"/>',
   resultat: '<path d="m5 12 5 5L20 7"/>',
-  note: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>'
+  note: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',
+  // Types de chantier (lot P1)
+  emploi: '<path d="M4 8h16v11H4zM9 8V6h6v2"/>',
+  formation: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5"/>',
+  partenaire_social: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5"/>',
+  action_collective: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3v3H8z"/>',
+  repere: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'
 };
 const picto = (k, taille = 18) => `<svg width="${taille}" height="${taille}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PICTOS[k] || ''}</svg>`;
 // Choix unique en gros boutons (moyen d'échange, type de contact).
@@ -62,14 +72,23 @@ export function vueSuivi(ref, params = {}) {
   const idx = index(ref);
   const communes = [...ref.communes].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((c) => [c.code_insee, c.nom]);
   const bassins = ORDRE.map((c) => idx.bassin.get(c)).filter(Boolean);
+  const metiersBmo = new Map();
+  for (const l of ref.bmo) if (!metiersBmo.has(l.metier_code)) metiersBmo.set(l.metier_code, { code: l.metier_code, libelle: l.metiers?.libelle || l.metier_code });
+  const vueCh = creerVueChantiers({
+    idx, bassins, picto, choixBoutons, etiquettesChoix, bloc, options, pastille, dateLongue, dateCourte, couleurType,
+    hautPanneau: (g) => hautPanneau(g), suivis: () => etat.suivis, aujourdHui: () => isoJour()
+  });
+  const suivisParId = () => new Map((etat.suivis || []).map((s) => [s.id, s]));
   const etat = {
     suivis: null, derniers: new Map(), erreur: '', message: '',
     filtre: { texte: '', type: '', statut: '', bassin: '', rattachement: '' },
-    onglet: params.carnet ? 'carnet' : params.bilan ? 'bilan' : params.guide ? 'guide' : params.agenda ? 'agenda' : 'suivi', guide: 'reperes',
+    onglet: params.chantiers || params.chantier ? 'chantiers' : params.carnet ? 'carnet' : params.bilan ? 'bilan' : params.guide ? 'guide' : params.agenda ? 'agenda' : 'suivi', guide: 'reperes',
+    // Chantiers (lot P1, script 14f) : liste, rattachements, tous les échanges (pour l'avancement), métier du formulaire
+    ch: { liste: null, liens: [], echanges: null, erreur: '', filtre: 'actifs', brouillon: null, metier: null },
     agenda: { mode: 'semaine', ref: isoJour(), echanges: null }, carnet: { texte: '', type: '', engagement: '' },
     bilan: { periode: 'mois', du: '', au: '', echanges: null, objectifs: null, erreur: '', messageObjectifs: '', ouvrirObjectifs: false },
-    // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' }
-    panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : null,
+    // panneau : null | { mode: 'fiche', id } | { mode: 'ajout' } | { mode: 'delais' } | { mode: 'chantier', id } | { mode: 'chantier-ajout' }
+    panneau: params.nouveau ? { mode: 'ajout' } : params.id ? { mode: 'fiche', id: params.id } : params.chantier ? { mode: 'chantier', id: params.chantier } : null,
     fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', occupe: false
   };
 
@@ -168,9 +187,10 @@ export function vueSuivi(ref, params = {}) {
   function onglets() {
     const n = (etat.suivis || []).filter((s) => s.statut === 'partenaire').length;
     const b = (code, libelle) => `<button type="button" role="tab" class="sv-onglet" data-onglet="${code}" aria-selected="${etat.onglet === code}">${libelle}</button>`;
-    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', '<span class="sv-long">Mon suivi</span><span class="sv-court">Suivi</span>')}${b('agenda', 'Agenda')}${b('carnet', `Carnet<span class="sv-long"> des partenaires</span>${n ? ` (${nombre(n)})` : ''}`)}${b('bilan', 'Bilan')}${b('guide', 'Guide')}</div>`;
+    return `<div class="sv-onglets" role="tablist" aria-label="Affichage">${b('suivi', '<span class="sv-long">Mon suivi</span><span class="sv-court">Suivi</span>')}${b('chantiers', 'Chantiers')}${b('agenda', 'Agenda')}${b('carnet', `Carnet<span class="sv-long"> des partenaires</span>${n ? ` (${nombre(n)})` : ''}`)}${b('bilan', 'Bilan')}${b('guide', 'Guide')}</div>`;
   }
   function htmlListe() {
+    if (etat.onglet === 'chantiers') return `${onglets()}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : vueCh.htmlListe(etat.ch, suivisParId(), etat.panneau?.mode === 'chantier' ? etat.panneau.id : null)}`;
     if (etat.onglet === 'agenda') return `${onglets()}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : htmlAgenda(etat.suivis, etat.agenda)}`;
     if (etat.onglet === 'guide') return `${onglets()}${htmlGuide(etat.guide)}`;
     if (etat.onglet === 'bilan') return `${onglets()}${etat.erreur ? `<p class="message-erreur" role="alert">${esc(etat.erreur)}</p>` : htmlBilan(etat.suivis, etat.bilan, idx, bassins)}`;
@@ -248,6 +268,7 @@ export function vueSuivi(ref, params = {}) {
       </form>
       ${etat.sousMode === 'echange' ? htmlFormEchange(s) : ''}
       ${s.statut === 'partenaire' || (s.engagements || []).length ? htmlEngagements(s) : ''}
+      ${vueCh.htmlChantiersDuContact(etat.ch, s, etat)}
       <div class="rubrique rubrique-contacts"><strong>Interlocuteur</strong>${contact || '<span>Non renseigné</span>'}</div>
       ${s.secteur ? `<div class="rubrique"><strong>Secteur ou métier</strong><span>${esc(s.secteur)}</span></div>` : ''}
       <div class="rubrique"><strong>Rattachement régional</strong><span>${esc(RATTACHEMENTS[s.rattachement] || 'Non renseigné')}</span></div>
@@ -416,7 +437,8 @@ export function vueSuivi(ref, params = {}) {
       // Adresse de la page : garde le contact ouvert (lien direct depuis la carte), sans recharger la page.
       function adresse() {
         const p = etat.panneau;
-        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : etat.onglet === 'bilan' ? '#/prospection?bilan=1' : etat.onglet === 'guide' ? '#/prospection?guide=1' : etat.onglet === 'agenda' ? '#/prospection?agenda=1' : '#/prospection';
+        const h = p?.mode === 'fiche' ? `#/prospection?id=${encodeURIComponent(p.id)}` : p?.mode === 'ajout' ? '#/prospection?nouveau=1'
+          : p?.mode === 'chantier' ? `#/prospection?chantier=${encodeURIComponent(p.id)}` : etat.onglet === 'chantiers' ? '#/prospection?chantiers=1' : etat.onglet === 'carnet' ? '#/prospection?carnet=1' : etat.onglet === 'bilan' ? '#/prospection?bilan=1' : etat.onglet === 'guide' ? '#/prospection?guide=1' : etat.onglet === 'agenda' ? '#/prospection?agenda=1' : '#/prospection';
         if (location.hash !== h) history.replaceState(null, '', h);
       }
       function majListe() {
@@ -434,18 +456,137 @@ export function vueSuivi(ref, params = {}) {
         zPanneau.hidden = !p;
         racine.querySelector('.page-suivi').classList.toggle('sv-avec-panneau', Boolean(p));
         if (!p) { zPanneau.innerHTML = ''; adresse(); return; }
-        zPanneau.innerHTML = p.mode === 'fiche' ? htmlFiche() : p.mode === 'ajout' ? htmlFormContact(null) : htmlDelais();
+        if (p.mode === 'chantier') {
+          const ch = (etat.ch.liste || []).find((c) => c.id === p.id) || null;
+          zPanneau.innerHTML = !etat.ch.liste && !etat.ch.erreur ? `${hautPanneau('Chantier')}<p class="vide">Chargement…</p>` : vueCh.htmlFiche(etat.ch, ch, suivisParId(), { ...etat, erreurPanneau: etat.erreurPanneau || etat.ch.erreur });
+        } else if (p.mode === 'chantier-ajout') zPanneau.innerHTML = vueCh.htmlForm(etat.ch, null, etat);
+        else zPanneau.innerHTML = p.mode === 'fiche' ? htmlFiche() : p.mode === 'ajout' ? htmlFormContact(null) : htmlDelais();
+        monterChamps();
         adresse();
         if (focus) (zPanneau.querySelector('h2, input[name="nom"], input') || zPanneau).focus?.();
+      }
+      // Champs « tapez les lettres » du panneau des chantiers : métier (formulaire) et contact à rattacher (fiche).
+      const liensMetiers = { liens: null, apps: null, options: null };
+      function optionsMetier() {
+        if (liensMetiers.options) return liensMetiers.options;
+        const l = liensMetiers.liens;
+        if (!l) return [];
+        const bmo = [...metiersBmo.values()].filter((m) => l.metierRomes.get(m.code)?.length).sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))
+          .map((m) => ({ valeur: m.code, libelle: m.libelle, prioritaire: true, detail: 'Famille de métiers (BMO)', motsCles: (l.metierRomes.get(m.code) || []).map((r) => r.libelle).join(' ') }));
+        const apps = (liensMetiers.apps || []).map((a) => ({ valeur: `a:${a.ogr}`, libelle: a.libelle, detail: `Fiche ROME ${a.rome}` }));
+        const liste = [...bmo, ...apps];
+        if (liensMetiers.apps) liensMetiers.options = liste;
+        return liste;
+      }
+      function metierDe(v) {
+        const l = liensMetiers.liens;
+        if (!v || !l) return null;
+        if (v.startsWith('a:')) {
+          const a = (liensMetiers.apps || []).find((x) => x.ogr === v.slice(2));
+          return a ? { libelle: a.libelle, fap_code: l.romeMetiers.get(a.rome)?.[0] || null, appellation_ogr: a.ogr, romes: [a.rome] } : null;
+        }
+        const m = metiersBmo.get(v);
+        return m ? { libelle: m.libelle, fap_code: m.code, appellation_ogr: null, romes: (l.metierRomes.get(v) || []).map((r) => r.code) } : null;
+      }
+      function monterChamps() {
+        const zm = zPanneau.querySelector('#ch-metier-champ');
+        if (zm) {
+          const champ = creerChampListe(zm, {
+            id: 'ch-metier', libelle: 'Métier', placeholder: 'Métier : tapez (ex. maçon, aide à domicile)', max: 10,
+            videTexte: liensMetiers.liens ? 'Aucun métier trouvé : essayez un autre mot' : 'Chargement des métiers…',
+            options: optionsMetier,
+            surChoix: (v) => {
+              etat.ch.metier = v ? metierDe(v) : null;
+              const info = zPanneau.querySelector('.ch-metier-choisi');
+              if (info) info.remove();
+              const m = etat.ch.metier;
+              if (m) zm.insertAdjacentHTML('afterend', `<small class="ch-metier-choisi">Choisi : ${esc(m.libelle)}${m.romes.length ? ` (fiche${m.romes.length > 1 ? 's' : ''} ROME ${esc(m.romes.join(', '))})` : ''}</small>`);
+            }
+          });
+          // Valeur déjà choisie : affichée dans le champ (le libellé suffit, la valeur est gardée dans etat.ch.metier).
+          const m = etat.ch.metier;
+          if (m) { const c = zm.querySelector('input'); c.value = m.libelle; zm.querySelector('.champ-liste-effacer').hidden = false; }
+          if (!liensMetiers.liens) chargerLiensMetiers().then((l) => { liensMetiers.liens = l; liensMetiers.options = null; }).catch(() => {});
+          if (!liensMetiers.apps) chargerAppellations().then((a) => { liensMetiers.apps = a; liensMetiers.options = null; }).catch(() => {});
+        }
+        const zr = zPanneau.querySelector('#ch-rattacher-champ');
+        if (zr && etat.panneau?.mode === 'chantier') {
+          const chId = etat.panneau.id;
+          creerChampListe(zr, {
+            id: 'ch-rattacher', libelle: 'Contact à rattacher', placeholder: 'Nom du contact : tapez les premières lettres', max: 10,
+            videTexte: 'Aucun contact de ce nom (ou déjà rattaché)',
+            options: () => {
+              const deja = new Set(vueCh.idsDe(etat.ch, chId));
+              return (etat.suivis || []).filter((x) => !deja.has(x.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+                .map((x) => ({ valeur: x.id, libelle: x.nom, detail: [TYPES_COURTS[x.type_contact], idx.nomCommune.get(x.commune_insee), STATUT[x.statut]?.libelle].filter(Boolean).join(' · '), motsCles: x.secteur || '' }));
+            },
+            surChoix: (v) => { if (v) lierContact(chId, v); }
+          });
+        }
+      }
+      async function lierContact(chantierId, suiviId) {
+        etat.erreurPanneau = ''; etat.message = '';
+        try {
+          const l = await rattacher(chantierId, suiviId);
+          etat.ch.liens = [...etat.ch.liens, l];
+          const s = (etat.suivis || []).find((x) => x.id === suiviId);
+          etat.message = `« ${s?.nom || 'Contact'} » rattaché au chantier.`;
+        } catch (e) { etat.erreurPanneau = e.message; }
+        etat.sousMode = '';
+        majPanneau(); majListe();
+      }
+      // Chantiers et rattachements ; les échanges (pour l'avancement) à la demande.
+      async function chargerChantiers() {
+        try {
+          const [l, r] = await Promise.all([listerChantiers(), listerRattachements()]);
+          Object.assign(etat.ch, { liste: l, liens: r, erreur: '' });
+        } catch (e) { Object.assign(etat.ch, { erreur: e.message, liste: etat.ch.liste }); }
+      }
+      async function chargerEchangesChantiers() {
+        try { etat.ch.echanges = await listerTousEchanges(); } catch { etat.ch.echanges = etat.ch.echanges || []; }
+        if (etat.onglet === 'chantiers') majListe();
+        if (etat.panneau?.mode === 'chantier') majPanneau();
+      }
+      const ouvrirChantier = (id) => {
+        Object.assign(etat, { panneau: { mode: 'chantier', id }, fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '' });
+        majPanneau(true); majListe();
+        if (window.matchMedia('(max-width: 760px)').matches) window.scrollTo(0, 0);
+        if (!etat.ch.echanges) chargerEchangesChantiers();
+      };
+      function remplacerChantier(c) {
+        etat.ch.liste = [...(etat.ch.liste || []).filter((x) => x.id !== c.id), c];
+      }
+      // Lecture et contrôle du formulaire de chantier ; renvoie { champs } ou { erreur }.
+      function lireChantier(f) {
+        const fd = new FormData(f);
+        const v = Object.fromEntries(fd.entries());
+        const type = v.type_chantier || 'emploi';
+        const t = TYPES_CHANTIER[type];
+        const brouillon = { ...v, bassins: fd.getAll('bassins') };
+        etat.ch.brouillon = brouillon;
+        if (!(v.intitule || '').trim()) return { erreur: "Indiquez l'intitulé du chantier." };
+        const n = Number(v.cible_nombre);
+        if (!Number.isInteger(n) || n < 1 || n > 500) return { erreur: 'Nombre visé : un nombre entier entre 1 et 500.' };
+        if (v.echeance && v.date_debut && v.echeance < v.date_debut) return { erreur: "L'échéance doit tomber après la date de début." };
+        const m = t.metier ? etat.ch.metier : null;
+        return {
+          champs: {
+            type_chantier: type, intitule: v.intitule, priorite: v.priorite || 'moyenne', bassins: brouillon.bassins,
+            metier_libelle: m?.libelle || null, fap_code: m?.fap_code || null, appellation_ogr: m?.appellation_ogr || null, romes: m?.romes || [],
+            typologie: t.typologie ? v.typologie || null : null, theme: t.theme ? v.theme || null : null,
+            cible_nombre: n, cible_unite: v.cible_unite || t.unite, date_debut: v.date_debut || isoJour(), echeance: v.echeance || null, note: v.note
+          }
+        };
       }
       function annoncer(t) { zMessage.innerHTML = t ? `<p class="message-ok">${esc(t)}</p>` : ''; }
 
       async function charger() {
         try {
-          const [s, d] = await Promise.all([listerSuivis(), derniersEchanges()]);
+          const [s, d] = await Promise.all([listerSuivis(), derniersEchanges(), chargerChantiers()]);
           etat.suivis = s; etat.derniers = d; etat.erreur = '';
         } catch (e) { etat.erreur = e.message; etat.suivis = etat.suivis || null; }
         majListe();
+        if (etat.panneau?.mode === 'chantier') majPanneau();
       }
       async function ouvrirFiche(id) {
         Object.assign(etat, { panneau: { mode: 'fiche', id }, fiche: (etat.suivis || []).find((s) => s.id === id) || null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '' });
@@ -475,6 +616,7 @@ export function vueSuivi(ref, params = {}) {
       }
       function fermer() {
         Object.assign(etat, { panneau: null, fiche: null, echanges: null, sousMode: '', confirmer: '', erreurPanneau: '', message: '', brouillon: null });
+        Object.assign(etat.ch, { brouillon: null, metier: null });
         majPanneau(); majListe();
       }
       function remplacer(s) {
@@ -499,7 +641,7 @@ export function vueSuivi(ref, params = {}) {
 
       async function envoyer(f) {
         const action = f.dataset.action;
-        if (action === 'filtrer' || action === 'filtrer-carnet' || action === 'periode') return;
+        if (action === 'filtrer' || action === 'filtrer-carnet' || action === 'periode' || action === 'filtrer-chantiers') return;
         if (etat.occupe) return;
         const v = lire(f);
         if (action === 'objectifs') {
@@ -519,6 +661,23 @@ export function vueSuivi(ref, params = {}) {
         }
         etat.erreurPanneau = ''; etat.message = '';
         try {
+          if (action === 'ajouter-chantier' || action === 'enregistrer-chantier') {
+            const r = lireChantier(f);
+            if (r.erreur) { etat.erreurPanneau = r.erreur; majPanneau(); zPanneau.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' }); return; }
+            etat.occupe = true; majPanneau();
+            const c = action === 'ajouter-chantier' ? await ajouterChantier({ ...r.champs, origine: 'manuel', statut: 'actif' }) : await modifierChantier(etat.panneau.id, r.champs);
+            remplacerChantier(c);
+            Object.assign(etat.ch, { brouillon: null, metier: null });
+            etat.occupe = false;
+            if (action === 'ajouter-chantier') { etat.onglet = 'chantiers'; ouvrirChantier(c.id); etat.message = 'Chantier créé. Rattachez-y maintenant les contacts de votre suivi.'; majPanneau(); return; }
+            Object.assign(etat, { sousMode: '', message: 'Chantier enregistré.' });
+            majPanneau(); majListe();
+            return;
+          }
+          if (action === 'rattacher-contact') {
+            if (!v.chantier_id) { etat.erreurPanneau = 'Choisissez un chantier.'; return majPanneau(); }
+            return lierContact(v.chantier_id, etat.fiche.id);
+          }
           if (action === 'ajouter-contact') {
             etat.brouillon = v;
             const err = controler(v);
@@ -565,6 +724,7 @@ export function vueSuivi(ref, params = {}) {
             await ajouterEchange({ suivi_id: id, date_echange: v.date_echange, moyen: v.moyen, interlocuteur: v.interlocuteur, objet: v.objet, resultat: v.resultat, suite: v.suite, aboutissements: new FormData(f).getAll('aboutissements') });
             etat.bilan.echanges = null; // le bilan sera relu
             etat.agenda.echanges = null;
+            etat.ch.echanges = null;
             const s = await modifierSuivi(id, { statut: v.statut, prochaine_relance: v.prochaine_relance || null, action_prevue: v.action_prevue });
             remplacer(s);
             etat.echanges = await listerEchanges(id);
@@ -595,6 +755,8 @@ export function vueSuivi(ref, params = {}) {
       const surClic = async (e) => {
         const o = e.target.closest('[data-ouvrir]');
         if (o) return ouvrirFiche(o.dataset.ouvrir);
+        const cc = e.target.closest('[data-chantier]');
+        if (cc) { etat.onglet = 'chantiers'; return ouvrirChantier(cc.dataset.chantier); }
         const ag = e.target.closest('[data-agenda]');
         if (ag) {
           const v = ag.dataset.agenda;
@@ -617,7 +779,7 @@ export function vueSuivi(ref, params = {}) {
           return;
         }
         const og = e.target.closest('[data-onglet]');
-        if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); if (etat.onglet === 'bilan') chargerBilan(); if (etat.onglet === 'agenda') chargerAgenda(); return; }
+        if (og) { etat.onglet = og.dataset.onglet; majListe(); adresse(); zListe.querySelector(`[data-onglet="${etat.onglet}"]`)?.focus(); if (etat.onglet === 'bilan') chargerBilan(); if (etat.onglet === 'agenda') chargerAgenda(); if (etat.onglet === 'chantiers' && !etat.ch.echanges) chargerEchangesChantiers(); return; }
         const a = e.target.closest('[data-action]');
         if (!a || a.tagName === 'FORM') return;
         const action = a.dataset.action;
@@ -625,6 +787,49 @@ export function vueSuivi(ref, params = {}) {
         if (action === 'delais') { Object.assign(etat, { panneau: { mode: 'delais' }, erreurPanneau: '', message: '' }); majPanneau(true); majListe(); return; }
         if (action === 'delais-defaut') { enregistrerDelais({}); etat.message = 'Délais d\'origine rétablis.'; return majPanneau(); }
         if (action === 'fermer') return fermer();
+        if (action === 'nouveau-chantier') {
+          Object.assign(etat, { panneau: { mode: 'chantier-ajout' }, erreurPanneau: '', message: '', sousMode: '', confirmer: '' });
+          Object.assign(etat.ch, { brouillon: null, metier: null });
+          majPanneau(true); majListe(); zPanneau.querySelector('input[name="intitule"]')?.focus(); return;
+        }
+        if (action === 'modifier-chantier') {
+          const c = etat.ch.liste.find((x) => x.id === etat.panneau.id);
+          etat.ch.metier = c?.metier_libelle ? { libelle: c.metier_libelle, fap_code: c.fap_code, appellation_ogr: c.appellation_ogr, romes: c.romes || [] } : null;
+          etat.ch.brouillon = null;
+          Object.assign(etat, { sousMode: 'modifier-chantier', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('input[name="intitule"]')?.focus(); return;
+        }
+        if (action === 'statut-chantier') {
+          try {
+            const c = await modifierChantier(etat.panneau.id, { statut: a.dataset.statut });
+            remplacerChantier(c);
+            etat.message = { atteint: 'Chantier marqué comme atteint.', en_pause: 'Chantier mis en pause.', actif: 'Chantier remis en cours.', abandonne: 'Chantier abandonné (il reste visible dans le filtre « Abandonnés »).' }[c.statut] || '';
+          } catch (err) { etat.erreurPanneau = err.message; }
+          majPanneau(); majListe(); return;
+        }
+        if (action === 'supprimer-chantier') { etat.confirmer = 'chantier'; return majPanneau(); }
+        if (action === 'supprimer-chantier-oui') {
+          const c = etat.ch.liste.find((x) => x.id === etat.panneau.id);
+          try {
+            await supprimerChantier(c.id);
+            etat.ch.liste = etat.ch.liste.filter((x) => x.id !== c.id);
+            etat.ch.liens = etat.ch.liens.filter((l) => l.chantier_id !== c.id);
+            fermer();
+            annoncer(`Chantier « ${c.intitule} » supprimé.`);
+          } catch (err) { etat.erreurPanneau = err.message; etat.confirmer = ''; majPanneau(); }
+          return;
+        }
+        if (action === 'detacher') { etat.confirmer = `detacher:${a.dataset.id}`; return majPanneau(); }
+        if (action === 'detacher-non') { etat.confirmer = ''; return majPanneau(); }
+        if (action === 'detacher-oui') {
+          const chId = etat.panneau.id;
+          try {
+            await detacher(chId, a.dataset.id);
+            etat.ch.liens = etat.ch.liens.filter((l) => !(l.chantier_id === chId && l.suivi_id === a.dataset.id));
+            Object.assign(etat, { confirmer: '', message: 'Contact détaché du chantier (il reste dans votre suivi).' });
+          } catch (err) { etat.erreurPanneau = err.message; etat.confirmer = ''; }
+          majPanneau(); majListe(); return;
+        }
+        if (action === 'rattacher') { Object.assign(etat, { sousMode: 'rattacher', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('select[name="chantier_id"]')?.focus(); return; }
         if (action === 'noter') { Object.assign(etat, { sousMode: 'echange', message: '', erreurPanneau: '' }); majPanneau(); zPanneau.querySelector('.sv-form-echange input[name="objet"]')?.focus(); return; }
         if (action === 'export-bilan') return exporterBilan(etat.suivis, etat.bilan);
         if (action === 'export-journal') return exporterJournal(etat.suivis, etat.bilan, idx);
@@ -640,6 +845,7 @@ export function vueSuivi(ref, params = {}) {
             await supprimerSuivi(s.id);
             etat.suivis = etat.suivis.filter((x) => x.id !== s.id);
             etat.derniers.delete(s.id);
+            etat.ch.liens = etat.ch.liens.filter((l) => l.suivi_id !== s.id);
             fermer();
             annoncer(`« ${s.nom} » retiré du suivi.`);
           } catch (err) { etat.erreurPanneau = err.message; etat.confirmer = ''; majPanneau(); }
@@ -662,6 +868,20 @@ export function vueSuivi(ref, params = {}) {
         if (!f) return;
         if (f.dataset.action === 'filtrer') { etat.filtre[c.name] = c.value; return majListe(); }
         if (f.dataset.action === 'filtrer-carnet') { etat.carnet[c.name] = c.value; return majListe(); }
+        if (f.dataset.action === 'filtrer-chantiers') { etat.ch.filtre = c.value; return majListe(); }
+        // Formulaire de chantier : le type montre ses champs et propose son unité ; l'unité affiche comment elle est comptée.
+        if (f.classList.contains('ch-form')) {
+          if (c.name === 'type_chantier') {
+            const t = TYPES_CHANTIER[c.value];
+            for (const z of f.querySelectorAll('[data-pour]')) z.hidden = !t[z.dataset.pour];
+            const aide = f.querySelector('.ch-type-aide');
+            if (aide) aide.textContent = LIBELLE_TYPE_LONG[c.value];
+            if (f.cible_unite.dataset.uniteAuto === '1') f.cible_unite.value = t.unite;
+          }
+          if (c.name === 'cible_unite') f.cible_unite.dataset.uniteAuto = '0';
+          if (c.name === 'type_chantier' || c.name === 'cible_unite') f.querySelector('.ch-unite-aide').textContent = UNITES[f.cible_unite.value][2];
+          return;
+        }
         if (f.dataset.action === 'periode') { etat.bilan[c.name] = c.value; etat.bilan.ouvrirObjectifs = false; return majListe(); }
         // Statut choisi : la prochaine relance et l'action sont proposées selon le délai réglé.
         if (c.name === 'statut' && (c.hasAttribute('data-proposer') || f.dataset.action === 'etape')) {
@@ -685,7 +905,7 @@ export function vueSuivi(ref, params = {}) {
       document.addEventListener('keydown', surTouche);
       majListe();
       majPanneau();
-      charger().then(() => { if (etat.panneau?.mode === 'fiche') ouvrirFiche(etat.panneau.id); if (etat.onglet === 'bilan') chargerBilan(); if (etat.onglet === 'agenda') chargerAgenda(); });
+      charger().then(() => { if (etat.panneau?.mode === 'fiche') ouvrirFiche(etat.panneau.id); if (etat.onglet === 'chantiers') chargerEchangesChantiers(); if (etat.onglet === 'bilan') chargerBilan(); if (etat.onglet === 'agenda') chargerAgenda(); });
 
       return () => {
         detruit = true;
