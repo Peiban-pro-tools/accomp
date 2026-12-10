@@ -5,13 +5,13 @@
 import { icon, TYPES } from '../lib/icons.js';
 import { esc, nombre, index, chiffresBmo } from '../lib/outils.js';
 import { creerCarte, COULEUR_ENTREPRISE, centreCommune } from '../lib/carte.js';
-import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES, entreprisesParSirets } from '../lib/db.js';
+import { chargerNaf, chercherEntreprises, compterEntreprises, compterEntreprisesParCommunes, chargerLiensMetiers, siretsRenseignes, lireCoordonnees, enregistrerCoordonnees, effacerCoordonnees, CHAMPS_COORDONNEES, entreprisesParSirets, chargerAppellations, secteursDeRomes, metiersDeActivite, activitesRetenues, etatApprentissage, oublierLiensMetiers } from '../lib/db.js';
 import { couchePartenaires } from '../lib/couche-partenaires.js';
 import { installerPleinEcran } from '../lib/plein-ecran.js';
 import { dansZone, MODES as MODES_TRAJET } from '../lib/trajet.js';
-import { entreprisesQuiRecrutent, potentielEtablissement, arretProche, niveau, scoreTexte, zoneCommune, zoneBassin, zoneTrajet, RAYONS, RAYON_DEFAUT, RAYON_ARRET_M } from '../lib/france-travail.js';
+import { entreprisesQuiRecrutent, potentielEtablissement, arretProche, niveau, scoreTexte, zoneCommune, zoneBassin, zoneTrajet, apprendreActivites, RAYONS, RAYON_DEFAUT, RAYON_ARRET_M } from '../lib/france-travail.js';
 import { creerChampListe } from '../lib/champ-liste.js';
-import { MOTS_CLES, motCleOffres, lienOffres, lienOffresZone, RAYON_FICHE } from '../lib/offres-francetravail.js';
+import { MOTS_CLES, motCleOffres, motCleAppellation, lienOffres, lienOffresZone, RAYON_FICHE } from '../lib/offres-francetravail.js';
 import './emploi-lbb.css';
 import './filtres-emploi.css';
 import { installerOutilsCarte } from '../lib/outils-carte.js';
@@ -70,7 +70,10 @@ export function vueProspection(ref, params = {}) {
     // Suivi de la prospection (page Prospection) : contacts déjà suivis, par SIRET et par structure.
     suivis: { siret: new Map(), structure: new Map() }, erreurSuivi: '', ajoutSuivi: false,
     // La Bonne Boîte (lot FT2) : résultats pour le métier et la zone, mode de zone, potentiels des fiches, arrêts proches.
-    lbb: null, rayon: RAYON_DEFAUT, modeZone: 'rayon', seulLbb: false, potentiels: new Map(), arrets: new Map()
+    lbb: null, rayon: RAYON_DEFAUT, modeZone: 'rayon', seulLbb: false, potentiels: new Map(), arrets: new Map(),
+    // Lot FT4 : appellations du ROME (« a:<code OGR> » dans etat.metier), activités retirées à la main, « élargir »
+    // (secteurs entiers au lieu des activités observées), apprentissage des activités en cours.
+    appellations: null, appParOgr: new Map(), nafExclus: new Set(), elargir: false, apprentissage: null
   };
   // Onglet du groupe « Quoi ? » : par métier (BMO) ou par domaine d'activité (sections et divisions NAF).
   etat.quoi = etat.section ? 'secteur' : 'metier';
@@ -151,8 +154,13 @@ export function vueProspection(ref, params = {}) {
     || etat.lbb?.enBase?.get(siret) || etat.lbb?.horsBase?.find((e) => e.siret === siret);
   const lbbPret = () => Boolean(etat.lbb?.items);
   const itemLbb = (siret) => etat.lbb?.parSiret?.get(siret) || null;
-  const nomMetier = () => metiersBmo.get(etat.metier)?.libelle || '';
-  const motCle = () => (etat.metier ? motCleOffres(etat.metier, nomMetier()) : '');
+  // Métier choisi : famille du BMO (code FAP) ou appellation du ROME (« a:<code OGR> », une seule fiche ROME).
+  const appChoisie = () => (etat.metier.startsWith('a:') ? etat.appParOgr.get(etat.metier.slice(2)) || null : null);
+  const fapChoisi = () => { const a = appChoisie(); return a ? etat.liens?.romeMetiers.get(a.rome)?.[0] || '' : etat.metier; };
+  const romesChoisis = () => { const a = appChoisie(); return a ? [a.rome] : (etat.liens?.metierRomes.get(etat.metier) || []).map((r) => r.code); };
+  const nomMetier = () => appChoisie()?.libelle || metiersBmo.get(etat.metier)?.libelle || '';
+  const motCle = () => { const a = appChoisie(); return a ? motCleAppellation(a.libelle) : etat.metier ? motCleOffres(etat.metier, nomMetier()) : ''; };
+  const secteursChoisis = () => secteursDeRomes(etat.liens, romesChoisis(), { elargir: etat.elargir });
   const villeDe = (e) => idx.nomCommune.get(e.commune_insee) || e.ville || '';
   // Établissements repérés par La Bonne Boîte, dans leur ordre (du plus fort au plus faible potentiel).
   const listeLbb = () => (etat.lbb?.items || []).map((i) => (etat.resultats?.find((e) => e.siret === i.siret)) || etat.lbb.enBase.get(i.siret) || etat.lbb.horsBase.find((e) => e.siret === i.siret)).filter(Boolean);
@@ -191,7 +199,51 @@ export function vueProspection(ref, params = {}) {
       <p class="petite-note">Établissements actifs de l'Aude, base Sirene de l'INSEE. Les intérims et les auto-écoles sont dans les structures (bouton « Toutes les structures », sous les filtres). Les établissements en diffusion partielle ne sont pas repris.</p>
       <p class="aide">Le bouton « Structures d'insertion » montre les chantiers et entreprises d'insertion, l'intérim d'insertion, les associations intermédiaires et les GEIQ, sans recherche préalable.</p>
       <div class="rubrique"><strong>Métiers qui recrutent</strong><span>Tapez un métier dans « Quoi ? », onglet « Par métier » : la recherche montre les entreprises des secteurs où il s'exerce. La fiche d'une entreprise indique aussi les métiers qui recrutent dans son secteur (rapprochement indicatif).</span></div>
-      <div class="rubrique"><strong>Entreprises qui peuvent recruter</strong><span>Avec un métier et une commune (ou un bassin, ou une zone « Temps de trajet »), La Bonne Boîte de France Travail signale les établissements susceptibles d'embaucher pour ce métier. C'est une prévision, pas une offre d'emploi.</span></div>`;
+      <div class="rubrique"><strong>Entreprises qui peuvent recruter</strong><span>Avec un métier et une commune (ou un bassin, ou une zone « Temps de trajet »), La Bonne Boîte de France Travail signale les établissements susceptibles d'embaucher pour ce métier. C'est une prévision, pas une offre d'emploi.</span></div>
+      ${htmlApprentissage()}`;
+  }
+
+  // Lot FT4 : apprentissage des activités où s'exerce chaque métier (La Bonne Boîte, toute l'Aude).
+  function htmlApprentissage() {
+    if (!etat.liens) return '';
+    const a = etatApprentissage(etat.liens);
+    const p = etat.apprentissage;
+    let corps;
+    if (p?.enCours) {
+      corps = `<span>En cours : code ROME ${nombre(p.n)} sur ${nombre(p.total)}${p.code ? ` (${esc(p.code)})` : ''}. Laissez cette page ouverte ; vous pouvez arrêter et reprendre plus tard.</span>
+        <span class="lbb-boutons"><button type="button" class="bouton bouton-secondaire bouton-petit" data-action="apprendre-arreter"${p.arret ? ' disabled' : ''}>${p.arret ? 'Arrêt…' : 'Arrêter'}</button></span>`;
+    } else {
+      const fait = p?.resultat;
+      const bilan = fait ? `<span class="horaires">${fait.fini ? 'Terminé' : 'Interrompu'} : ${nombre(fait.faits)} code${fait.faits > 1 ? 's' : ''} ROME lu${fait.faits > 1 ? 's' : ''}, ${nombre(fait.appels)} appel${fait.appels > 1 ? 's' : ''} à France Travail.${fait.erreurs.length ? ` Erreurs : ${esc(fait.erreurs.slice(0, 3).join(' ; '))}${fait.erreurs.length > 3 ? '…' : ''}` : ''}</span>` : '';
+      const reste = a.total - a.observes;
+      corps = `<span>${a.observes ? `${nombre(a.observes)} métiers ROME du BMO sur ${nombre(a.total)} ont des activités observées.${reste ? ` Les ${nombre(reste)} autres restent sur le secteur entier (pas encore lus, ou aucun établissement repéré dans l'Aude).` : ''}` : "Pas encore fait : la recherche par métier utilise le secteur entier (ex. « Action sociale sans hébergement » mêle crèches et aide à domicile). Compter 15 à 25 minutes, page ouverte. À faire une fois, puis tous les 6 mois environ."}</span>
+        ${bilan}
+        <span class="lbb-boutons">${reste ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="apprendre">${a.observes ? 'Compléter' : 'Apprendre les activités des métiers'}</button>` : ''}${a.observes ? '<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="apprendre-tout">Tout relire</button>' : ''}</span>`;
+    }
+    return `<div class="rubrique apprentissage"><strong>Activités des métiers (La Bonne Boîte)</strong>${corps}</div>`;
+  }
+
+  // Lot FT4 : activités retenues pour le métier choisi, avec retrait possible et « élargir ».
+  function htmlSecteursMetier() {
+    if (!etat.metier || !etat.liens) return '';
+    const romes = romesChoisis();
+    const s = secteursChoisis();
+    const activites = [...s.nafs].sort((a, b) => b[1].nb - a[1].nb);
+    const puce = ([naf, v]) => {
+      const retiree = etat.nafExclus.has(naf);
+      return `<button type="button" class="etiquette-activite${retiree ? ' retiree' : ''}" data-action="activite" data-valeur="${esc(naf)}" aria-pressed="${!retiree}" title="${retiree ? 'Remettre' : 'Retirer'} : ${esc(libelleNaf(naf) || naf)}"><span>${esc(libelleNaf(naf) || naf)} <small>${esc(naf)} · ${nombre(v.nb)}</small></span>${retiree ? '<span aria-hidden="true">+</span>' : icon('fermer', 12)}</button>`;
+    };
+    const divisions = [...s.divisions.keys()].sort();
+    return `<div class="rubrique secteurs-metier"><strong>Activités cherchées pour « ${esc(nomMetier())} »</strong>
+      ${activites.length ? `<span class="horaires">Activités où La Bonne Boîte (France Travail) a repéré des établissements qui recrutent ce métier (codes ROME ${esc(s.observes.join(', '))}), avec leur nombre. Touchez une activité pour la retirer ou la remettre.</span>
+        <span class="activites">${activites.slice(0, 12).map(puce).join('')}</span>
+        ${activites.length > 12 ? `<details><summary>${nombre(activites.length - 12)} autres activités</summary><span class="activites">${activites.slice(12).map(puce).join('')}</span></details>` : ''}` : ''}
+      ${s.ignores.length ? `<span class="horaires">Sans établissement repéré dans l'Aude, donc non cherchés : ${esc(s.ignores.join(', '))}.</span>` : ''}
+      ${divisions.length ? `<span class="horaires">${etat.elargir ? 'Secteurs entiers' : "Activités pas encore apprises (voir l'accueil du thème Emploi) : secteurs entiers"} : ${divisions.map((d) => `${esc(libelleNaf(d) || d)} (${esc(d)})`).join(' · ')}.</span>` : ''}
+      ${!activites.length && !divisions.length ? `<span>Aucun secteur connu pour ${esc(romes.join(', ') || 'ce métier')} (métier présent dans tous les secteurs) : précisez avec un domaine d'activité ou le nom.</span>` : ''}
+      <span class="lbb-boutons">${s.observes.length || etat.elargir ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="elargir">${etat.elargir ? 'Revenir aux activités observées' : 'Élargir aux secteurs entiers'}</button>` : ''}${etat.nafExclus.size ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-action="remettre-activites">Remettre les activités retirées (${nombre(etat.nafExclus.size)})</button>` : ''}</span>
+      <span class="horaires">Rapprochement indicatif : une entreprise de ces activités n'emploie pas forcément ce métier.</span>
+    </div>`;
   }
 
   function htmlResultats() {
@@ -218,7 +270,7 @@ export function vueProspection(ref, params = {}) {
         <span class="horaires">Établissements hors de l'Aude, en diffusion partielle dans Sirene ou pas encore dans la base : ils sont sur la carte, bordure en pointillés.</span></div>
         <ul class="liste-groupe">${horsBase.slice(0, 20).map(ligneEntreprise).join('')}</ul>
         ${horsBase.length > 20 ? '<p class="petite-note">Les autres : cochez « Seulement les entreprises repérées par La Bonne Boîte ».</p>' : ''}` : ''}
-      ${etat.metier ? `<p class="petite-note">Métier « ${esc(nomMetier())} » : entreprises des secteurs où s'exercent ses métiers ROME (${esc((etat.liens?.metierRomes.get(etat.metier) || []).map((x) => x.code).join(', '))}). Rapprochement indicatif : une entreprise du secteur n'emploie pas forcément ce métier.</p>` : ''}
+      ${htmlSecteursMetier()}
       <p class="petite-note">Classées de la plus grande à la plus petite. Source : base Sirene (INSEE). Effectif = tranche déclarée, souvent de l'année n-2.</p>`;
   }
 
@@ -378,7 +430,7 @@ export function vueProspection(ref, params = {}) {
   // Métiers du BMO du bassin de l'entreprise dont un métier ROME s'exerce dans son secteur (division NAF).
   function htmlMetiersSecteur(e, bassin) {
     if (!etat.liens) return '<div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong><span>Chargement…</span></div>';
-    const codes = etat.liens.divisionMetiers.get(e.division) || new Set();
+    const codes = metiersDeActivite(etat.liens, e.naf, e.division);
     const lignes = chiffresBmo(ref, bassin?.code || null);
     const projets = new Map();
     for (const l of ref.bmo) {
@@ -387,10 +439,14 @@ export function vueProspection(ref, params = {}) {
     }
     const liste = [...projets].sort((a, b) => b[1] - a[1]).slice(0, 6);
     // ROME du métier qui s'exercent dans le secteur de l'entreprise
-    const romesDuSecteur = (code) => (etat.liens.metierRomes.get(code) || []).filter((r) => etat.liens.romeDivisions.get(r.code)?.has(e.division));
+    const romesDuSecteur = (code) => (etat.liens.metierRomes.get(code) || []).filter((r) => {
+      const act = activitesRetenues(etat.liens, r.code);
+      return act ? act.some((o) => o.naf === e.naf) : etat.liens.romeDivisions.get(r.code)?.has(e.division);
+    });
+    const fap = fapChoisi();
     return `<div class="rubrique"><strong>Métiers qui recrutent dans ce secteur</strong>
-      ${liste.length ? `<ol class="metiers">${liste.map(([code, n]) => `<li><span>${etat.metier === code ? '<b>' : ''}${esc(metiersBmo.get(code)?.libelle || code)}${etat.metier === code ? '</b>' : ''}<span class="saison">ROME ${esc(romesDuSecteur(code).map((r) => r.code).slice(0, 4).join(', '))}</span></span><span class="nb">${nombre(n)}</span></li>`).join('')}</ol>
-      <span class="horaires">Projets de recrutement BMO 2026, ${esc(bassin?.nom_affiche || "toute l'Aude")}. Rapprochement indicatif par les codes ROME (DARES, France Travail) : l'entreprise n'emploie pas forcément ces métiers.</span>`
+      ${liste.length ? `<ol class="metiers">${liste.map(([code, n]) => `<li><span>${fap === code ? '<b>' : ''}${esc(metiersBmo.get(code)?.libelle || code)}${fap === code ? '</b>' : ''}<span class="saison">ROME ${esc(romesDuSecteur(code).map((r) => r.code).slice(0, 4).join(', '))}</span></span><span class="nb">${nombre(n)}</span></li>`).join('')}</ol>
+      <span class="horaires">Projets de recrutement BMO 2026, ${esc(bassin?.nom_affiche || "toute l'Aude")}. Rapprochement indicatif par les codes ROME (DARES, France Travail) et les activités observées par La Bonne Boîte : l'entreprise n'emploie pas forcément ces métiers.</span>`
       : `<span>Aucun métier du BMO publié pour ce secteur dans ce bassin${lignes.masques ? ' (certains chiffres ne sont pas publiés)' : ''}.</span>`}
     </div>`;
   }
@@ -503,16 +559,30 @@ export function vueProspection(ref, params = {}) {
           .map((c) => ({ valeur: c.code_insee, libelle: c.nom, detail: idx.bassin.get(c.bassin_code)?.nom_affiche || '' })),
         surChoix: (v) => { etat.commune = v; chercher(); }
       });
-      const champMetier = creerChampListe(racine.querySelector('#p-metier-champ'), {
-        id: 'p-metier', libelle: 'Métier', placeholder: 'Métier : tapez (ex. cuisinier, maçon)',
-        videTexte: 'Aucun métier trouvé : essayez un autre mot',
-        options: () => [...metiersBmo.values()].filter((m) => etat.liens?.metierDivisions.get(m.code)?.size)
+      // Propositions du champ « Métier » : familles du BMO d'abord (prioritaires), puis appellations du ROME (lot FT4).
+      let optionsMetier = null;
+      function listeMetiers() {
+        if (optionsMetier) return optionsMetier;
+        if (!etat.liens) return [];
+        const bmo = [...metiersBmo.values()].filter((m) => etat.liens.metierRomes.get(m.code)?.length)
           .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))
           .map((m) => ({
-            valeur: m.code, libelle: m.libelle, detail: `${nombre(m.projets)} projets d'embauche dans l'Aude`,
-            motsCles: [MOTS_CLES[m.code], ...(etat.liens?.metierRomes.get(m.code) || []).map((r) => r.libelle)].filter(Boolean).join(' ')
-          })),
-        surChoix: (v) => { etat.metier = v; chercher(); }
+            valeur: m.code, libelle: m.libelle, prioritaire: true, detail: `Famille de métiers (BMO) · ${nombre(m.projets)} projets d'embauche dans l'Aude`,
+            motsCles: [MOTS_CLES[m.code], ...(etat.liens.metierRomes.get(m.code) || []).map((r) => r.libelle)].filter(Boolean).join(' ')
+          }));
+        const apps = (etat.appellations || []).map((a) => {
+          const fap = etat.liens.romeMetiers.get(a.rome)?.[0];
+          return { valeur: `a:${a.ogr}`, libelle: a.libelle, detail: `Fiche ROME ${a.rome}${fap && metiersBmo.get(fap) ? ` · ${metiersBmo.get(fap).libelle}` : ''}` };
+        });
+        const liste = [...bmo, ...apps];
+        if (etat.appellations) optionsMetier = liste; // gardée une fois les appellations chargées
+        return liste;
+      }
+      const champMetier = creerChampListe(racine.querySelector('#p-metier-champ'), {
+        id: 'p-metier', libelle: 'Métier', placeholder: 'Métier : tapez (ex. cuisinier, maçon)', max: 10,
+        videTexte: 'Aucun métier trouvé : essayez un autre mot',
+        options: listeMetiers,
+        surChoix: (v) => { etat.metier = v; etat.nafExclus = new Set(); etat.elargir = false; chercher(); }
       });
       function remplirCommunes() {
         if (etat.commune && !communesTriees.some((c) => c.code_insee === etat.commune && (!etat.bassin || c.bassin_code === etat.bassin))) etat.commune = '';
@@ -610,7 +680,7 @@ export function vueProspection(ref, params = {}) {
       // Lecture de La Bonne Boîte pour le métier choisi (codes ROME du BMO) et la zone.
       async function chargerLbb(forcer = false) {
         if (!etat.metier || !etat.liens) { compteurLbb++; etat.lbb = null; etat.seulLbb = false; return; }
-        const romes = (etat.liens.metierRomes.get(etat.metier) || []).map((r) => r.code);
+        const romes = romesChoisis();
         const zone = zoneLbb();
         if (!romes.length || !zone) {
           compteurLbb++;
@@ -710,7 +780,7 @@ export function vueProspection(ref, params = {}) {
         racine.querySelector('#encart-nb').textContent = !criteres() ? (etat.siae ? `${nombre(nbSiae)} structures d'insertion dans l'Aude · choisissez un métier ou un domaine pour les entreprises` : 'Choisissez une commune, un métier ou un domaine')
           : etat.chargement ? 'Recherche…' : etat.seulLbb && lbbPret() ? `${nombre(n)} entreprise${n > 1 ? 's' : ''} qui peu${n > 1 ? 'vent' : 't'} recruter`
             : `${nombre(n)} entreprise${n > 1 ? 's' : ''} sur la carte`;
-        racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.metier ? metiersBmo.get(etat.metier)?.libelle : '', etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
+        racine.querySelector('#resume-filtres').textContent = [nomZone(), etat.metier ? nomMetier() : '', etat.section ? libelleNaf(etat.division || etat.section) : ''].filter(Boolean).join(' · ');
         fiche.classList.toggle('zone', !criteres() && !etat.selection && !etat.liste);
         fiche.classList.toggle('resultats', criteres() && !etat.selection && !etat.liste);
         fiche.innerHTML = htmlFiche();
@@ -743,7 +813,7 @@ export function vueProspection(ref, params = {}) {
       function retirerChoix(cle) {
         if (cle === 'bassin') { choisirBassin(''); return false; }
         if (cle === 'commune') { etat.commune = ''; champCommune.definir(''); }
-        if (cle === 'metier') { etat.metier = ''; champMetier.definir(''); }
+        if (cle === 'metier') { etat.metier = ''; etat.nafExclus = new Set(); etat.elargir = false; champMetier.definir(''); }
         if (cle === 'section') { etat.section = ''; etat.division = ''; remplirNaf(); }
         if (cle === 'division') { etat.division = ''; remplirNaf(); }
         if (cle === 'taille') etat.taille = '';
@@ -768,8 +838,10 @@ export function vueProspection(ref, params = {}) {
         try {
           if (etat.metier && !etat.liens) etat.liens = await chargerLiensMetiers();
           chargerLbb(); // en parallèle de la recherche Sirene ; ne relit rien si le métier et la zone n'ont pas changé
-          const divisions = etat.metier ? [...(etat.liens.metierDivisions.get(etat.metier) || [])] : null;
-          const r = await chercherEntreprises({ communes, divisions, section: etat.section, division: etat.division, taille: etat.taille, inconnus: etat.inconnus, texte: etat.texte.length >= 3 ? etat.texte : '' });
+          const sm = etat.metier ? secteursChoisis() : null;
+          const nafs = sm ? [...sm.nafs.keys()].filter((n) => !etat.nafExclus.has(n)) : null;
+          const divisions = sm ? [...sm.divisions.keys()] : null;
+          const r = await chercherEntreprises({ communes, nafs, divisions, section: etat.section, division: etat.division, taille: etat.taille, inconnus: etat.inconnus, texte: etat.texte.length >= 3 ? etat.texte : '' });
           if (numero !== etat.recherche || detruit) return; // une recherche plus récente est en cours
           Object.assign(etat, { resultats: r.lignes, total: r.total, chargement: false });
           majCarte();
@@ -822,6 +894,15 @@ export function vueProspection(ref, params = {}) {
           return avait ? chercher() : maj();
         }
         if (action === 'taille') { etat.taille = a.dataset.valeur || ''; return chercher(); }
+        if (action === 'activite') {
+          const naf = a.dataset.valeur;
+          if (etat.nafExclus.has(naf)) etat.nafExclus.delete(naf); else etat.nafExclus.add(naf);
+          return chercher();
+        }
+        if (action === 'remettre-activites') { etat.nafExclus = new Set(); return chercher(); }
+        if (action === 'elargir') { etat.elargir = !etat.elargir; return chercher(); }
+        if (action === 'apprendre' || action === 'apprendre-tout') return apprendre(action === 'apprendre-tout');
+        if (action === 'apprendre-arreter') { if (etat.apprentissage) etat.apprentissage.arret = true; return maj(); }
         if (action === 'retirer-choix') { if (retirerChoix(a.dataset.valeur)) chercher(); return; }
         if (action === 'tout-effacer') {
           ['commune', 'metier', 'section', 'taille', 'texte', 'inconnus'].forEach(retirerChoix);
@@ -858,6 +939,32 @@ export function vueProspection(ref, params = {}) {
           basculerFiltres(racine, filtres);
         }
       };
+      // Lot FT4 : apprentissage des activités (La Bonne Boîte sur toute l'Aude, code ROME par code ROME).
+      async function apprendre(tout) {
+        if (!etat.liens || etat.apprentissage?.enCours) return;
+        const a = etatApprentissage(etat.liens);
+        const romes = tout ? a.romes : a.romes.filter((r) => !etat.liens.romeNafs.has(r));
+        if (!romes.length) return;
+        etat.apprentissage = { enCours: true, n: 0, total: romes.length, code: '', arret: false };
+        maj();
+        let resultat;
+        try {
+          resultat = await apprendreActivites(ref, romes, {
+            surAvancement: (n, total, code) => { Object.assign(etat.apprentissage, { n, total, code }); if (!detruit && !criteres()) maj(); },
+            arreter: () => detruit || etat.apprentissage?.arret
+          });
+        } catch (e) {
+          resultat = { fini: false, faits: 0, appels: 0, etablissements: 0, erreurs: [e.message] };
+        }
+        if (detruit) return;
+        oublierLiensMetiers();
+        try { etat.liens = await chargerLiensMetiers(); } catch { /* on garde les liens précédents */ }
+        optionsMetier = null;
+        etat.apprentissage = { enCours: false, resultat };
+        if (detruit) return;
+        if (etat.metier) chercher(); else maj();
+      }
+
       // « Suivre » : ajoute l'entreprise ou la structure ouverte au suivi de la prospection.
       async function suivre() {
         const en = entreprise(etat.selection);
@@ -930,8 +1037,14 @@ export function vueProspection(ref, params = {}) {
 
       chargerNaf().then((naf) => { etat.naf = naf; remplirNaf(); if (!detruit) maj(); })
         .catch((e) => { etat.erreur = `Nomenclature indisponible : ${e.message}. Le script 09 a-t-il été lancé ?`; if (!detruit) maj(); });
-      chargerLiensMetiers().then((l) => { etat.liens = l; remplirMetiers(); if (!detruit) { maj(); if (etat.metier) chercher(); } })
+      chargerLiensMetiers().then((l) => { etat.liens = l; optionsMetier = null; remplirMetiers(); if (!detruit) { maj(); if (etat.metier) chercher(); } })
         .catch((e) => { etat.erreur = `Lien métiers indisponible : ${e.message}. Le script 11 a-t-il été lancé ?`; if (!detruit) maj(); });
+      // Appellations du ROME (lot FT4) : fichier public chargé en arrière-plan, sans bloquer la page.
+      chargerAppellations().then((liste) => {
+        etat.appellations = liste;
+        etat.appParOgr = new Map(liste.map((a) => [a.ogr, a]));
+        optionsMetier = null;
+      }).catch(() => { /* le champ garde les familles du BMO */ });
       siretsRenseignes().then((s) => { etat.renseignees = s; if (!detruit && etat.resultats) { majCarte(); maj(); } })
         .catch(() => {});
       clesSuivies().then((c) => { etat.suivis = c; if (!detruit && etat.selection) maj(); }).catch(() => {});

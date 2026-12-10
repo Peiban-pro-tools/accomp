@@ -7,7 +7,8 @@ import { esc } from './outils.js';
 export const normaliser = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/['\u2019`-]/g, ' ').replace(/\bst\b/g, 'saint').replace(/\bste\b/g, 'sainte').replace(/\s+/g, ' ').trim();
 
-// options() → [{ valeur, libelle, detail?, motsCles? }] ; surChoix(valeur) avec '' pour « effacer ».
+// options() → [{ valeur, libelle, detail?, motsCles?, prioritaire? }] (renvoyer les mêmes objets d'un appel à l'autre
+// pour profiter du cache des textes normalisés) ; surChoix(valeur) avec '' pour « effacer ».
 export function creerChampListe(conteneur, { id, libelle, placeholder, options, surChoix, max = 8, videTexte = 'Aucune proposition' }) {
   conteneur.classList.add('champ-liste');
   conteneur.innerHTML = `
@@ -26,19 +27,31 @@ export function creerChampListe(conteneur, { id, libelle, placeholder, options, 
 
   const libelleDe = (v) => options().find((o) => o.valeur === v)?.libelle || '';
 
+  // Textes normalisés gardés par option (longues listes : appellations du ROME, près de 14 000 lignes).
+  const prepares = new WeakMap();
+  const prepare = (o) => {
+    let p = prepares.get(o);
+    if (!p) {
+      p = { libelle: normaliser(o.libelle), mots: normaliser(`${o.libelle} ${o.motsCles || ''}`).split(' ') };
+      prepares.set(o, p);
+    }
+    return p;
+  };
+
+  // Ordre : options « prioritaires » (ex. familles de métiers) puis les autres ; dans chaque groupe, celles qui
+  // commencent par le texte tapé d'abord.
   function filtrer(texte) {
     const t = normaliser(texte);
     const toutes = options();
     if (!t) return toutes.slice(0, max);
     const mots = t.split(' ');
-    const debut = []; const ailleurs = [];
+    const groupes = [[], [], [], []];
     for (const o of toutes) {
-      const cible = normaliser(`${o.libelle} ${o.motsCles || ''}`);
-      const motsCible = cible.split(' ');
-      if (!mots.every((m) => motsCible.some((c) => c.startsWith(m)))) continue;
-      (normaliser(o.libelle).startsWith(t) ? debut : ailleurs).push(o);
+      const p = prepare(o);
+      if (!mots.every((m) => p.mots.some((c) => c.startsWith(m)))) continue;
+      groupes[(o.prioritaire ? 0 : 2) + (p.libelle.startsWith(t) ? 0 : 1)].push(o);
     }
-    return [...debut, ...ailleurs].slice(0, max);
+    return groupes.flat().slice(0, max);
   }
 
   function ouvrir(texte) {

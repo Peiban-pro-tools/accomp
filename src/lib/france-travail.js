@@ -74,7 +74,13 @@ export function zoneCommune(ref, code, rayon = RAYON_DEFAUT) {
 // Bassin : interrogé depuis la commune la plus proche du centre du bassin, avec un rayon qui couvre toutes ses communes ;
 // on ne garde ensuite que les établissements des communes du bassin.
 export function zoneBassin(ref, bassin) {
-  const communes = ref.communes.filter((c) => c.bassin_code === bassin.code);
+  const z = zoneDeCommunes(ref.communes.filter((c) => c.bassin_code === bassin.code));
+  return z && { ...z, cle: `b:${bassin.code}`, type: 'bassin', libelle: `bassin ${bassin.nom_affiche}` };
+}
+
+// Zone qui couvre une liste de communes : départ depuis la commune la plus proche de leur centre, rayon qui les couvre,
+// établissements de ces communes seulement.
+function zoneDeCommunes(communes) {
   const centres = communes.map((c) => centreCommune(c.code_insee)).filter(Boolean);
   if (!centres.length) return null;
   const milieu = { lat: centres.reduce((a, c) => a + c.lat, 0) / centres.length, lng: centres.reduce((a, c) => a + c.lng, 0) / centres.length };
@@ -87,7 +93,7 @@ export function zoneBassin(ref, bassin) {
   }
   const rayon = plafond(Math.max(...centres.map((c) => distanceKm(depart.centre, c))) + 3);
   const codes = new Set(communes.map((c) => c.code_insee));
-  return { cle: `b:${bassin.code}`, type: 'bassin', citycode: depart.code, distance: rayon, libelle: `bassin ${bassin.nom_affiche}`, garder: (i) => codes.has(i.citycode), proche: () => false };
+  return { citycode: depart.code, distance: rayon, garder: (i) => codes.has(i.citycode), proche: () => false };
 }
 
 // Temps de trajet : interrogé depuis la commune la plus proche du point de départ, rayon qui couvre la zone ;
@@ -184,4 +190,45 @@ export async function arretProche(point) {
     if (m <= RAYON_ARRET_M && (!meilleur || m < meilleur.m)) meilleur = { nom: a.nom, type: a.type, m: Math.round(m / 10) * 10 };
   }
   return meilleur;
+}
+
+// ---------------------------------------------------------------- Apprentissage des activités (lot FT4)
+// Pour chaque code ROME, La Bonne Boîte est interrogée sur toute l'Aude (depuis la commune la plus proche du centre,
+// rayon qui couvre le département) ; la fonction serveur note l'activité (NAF) de chaque établissement repéré
+// (script 14e). Trois pages au plus par code : assez pour connaître les activités, sans user le quota.
+const PAGES_APPRENTISSAGE = 3;
+
+export function zoneAude(ref) {
+  const z = zoneDeCommunes(ref.communes);
+  return z && { ...z, cle: 'aude', type: 'aude', libelle: "dans toute l'Aude" };
+}
+
+// romes : codes à apprendre ; surAvancement(n, total, code) ; arreter() → vrai pour s'interrompre (reprise possible :
+// les réponses déjà lues restent 7 jours dans le cache et ne coûtent plus d'appel à France Travail).
+export async function apprendreActivites(ref, romes, { surAvancement = () => {}, arreter = () => false } = {}) {
+  const zone = zoneAude(ref);
+  if (!zone) throw new Error('Communes de l\'Aude introuvables.');
+  let appels = 0;
+  let etablissements = 0;
+  const erreurs = [];
+  for (const [n, rome] of romes.entries()) {
+    if (arreter()) return { fini: false, faits: n, appels, etablissements, erreurs };
+    surAvancement(n + 1, romes.length, rome);
+    let page = 1;
+    let total = 0;
+    try {
+      do {
+        const r = await appelerFranceTravail({ action: 'recherche', rome, citycode: zone.citycode, distance: zone.distance, page, page_size: PAGE });
+        if (r.source !== 'cache') { appels += 1; await attendre(PAUSE_MS); }
+        total = Number(r.resultat?.hits) || 0;
+        etablissements += (r.resultat?.items || []).length;
+        page += 1;
+      } while ((page - 1) * PAGE < total && page <= PAGES_APPRENTISSAGE && !arreter());
+    } catch (e) {
+      erreurs.push(`${rome} : ${e.message}`);
+      if (/quota/i.test(e.message)) await attendre(5000);
+      if (erreurs.length >= 10) return { fini: false, faits: n, appels, etablissements, erreurs, arretErreurs: true };
+    }
+  }
+  return { fini: true, faits: romes.length, appels, etablissements, erreurs };
 }

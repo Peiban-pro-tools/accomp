@@ -42,3 +42,17 @@
 .lbb-offres .bouton { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; max-width: 100%; height: auto; min-height: 40px; padding: 8px 14px; white-space: normal; text-align: left; line-height: 1.3; }
 .lbb-offres .bouton svg { flex: none; }
 .lbb-offres .horaires { font-size: 12.5px; line-height: 1.4; color: var(--texte-2); }
+
+/* Lot FT4 : activités cherchées pour un métier (étiquettes à retirer / remettre) et apprentissage */
+.secteurs-metier .activites { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.etiquette-activite { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 30px; padding: 4px 8px 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.etiquette-activite small { color: var(--texte-2); font-size: 11px; white-space: nowrap; }
+.etiquette-activite svg { flex: none; opacity: .7; }
+.etiquette-activite:hover svg { opacity: 1; }
+.etiquette-activite.retiree { border-style: dashed; background: none; opacity: .65; text-decoration: line-through; }
+.etiquette-activite.retiree > span:last-child { text-decoration: none; font-weight: 700; }
+.secteurs-metier details summary { cursor: pointer; font-size: 13px; margin: 4px 0; }
+.secteurs-metier .lbb-boutons, .apprentissage .lbb-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.fiche .secteurs-metier .etiquette-activite span { font-size: 13px; line-height: 1.3; }
+.fiche .secteurs-metier .activites, .fiche .rubrique .lbb-boutons { font-size: 13px; }
+.fiche .secteurs-metier .horaires, .fiche .apprentissage .horaires { font-size: 12.5px; line-height: 1.4; color: var(--texte-2); }

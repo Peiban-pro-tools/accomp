@@ -99,3 +99,16 @@ export function lienOffresZone(motCle, zone) {
     : zone.type === 'bassin' ? `Rayon de ${rayon} km qui couvre le bassin : des offres voisines peuvent apparaître.` : '';
   return { url: lienOffres(motCle, { insee: zone.citycode, rayon }), lieu: zone.libelle, note };
 }
+
+// Lot FT4 : mot-clé tiré d'une appellation du ROME, au masculin (forme courante des titres d'offres).
+// « Maçon / Maçonne en rénovation » → « Maçon en rénovation » ; « Agent / Agente de cuisine » → « Agent de cuisine » ;
+// « Assistant social / Assistante sociale de secteur » → « Assistant social de secteur ». Sans « / » : inchangé.
+export function motCleAppellation(libelle = '') {
+  const t = String(libelle).replace(/\s+/g, ' ').trim();
+  const i = t.indexOf(' / ');
+  if (i < 0) return t;
+  const masculin = t.slice(0, i).trim();
+  const suite = t.slice(i + 3).trim().split(' ');
+  const n = masculin.split(' ').length;
+  return [masculin, ...suite.slice(n)].join(' ').trim();
+}

@@ -1,5 +1,7 @@
-// accomp – fonction serveur « france-travail » (lot FT1), version du 9 décembre 2026
+// accomp – fonction serveur « france-travail » (lots FT1 et FT4), version du 10 décembre 2026
 // Interroge l'API La Bonne Boîte v2 de France Travail pour accomp.
+// - FT4 : chaque recherche lue chez France Travail note les activités (NAF) des établissements repérés pour le
+//   métier ROME demandé (fonction SQL ft_noter_observations, script 14e). Un échec de cette étape ne bloque rien.
 // - Accès réservé : utilisatrice connectée à accomp, ou clé secrète du projet (sb_secret_… ou ancienne
 //   clé service_role) pour les tests du tableau de bord. En cas de refus, un diagnostic indique le type
 //   de clé reçu, jamais sa valeur.
@@ -16,7 +18,7 @@ const TOKEN_URL =
 const LBB_SCOPE = "search office api_labonneboitev2";
 const LBB_BASE = "https://api.francetravail.io/partenaire/labonneboite/v2";
 const CACHE_JOURS = 7;
-const VERSION = "ft1-2026-12-09b";
+const VERSION = "ft4-2026-12-10";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -304,6 +306,24 @@ Deno.serve(async (req) => {
       cree_le: maintenant.toISOString(),
       expire_le: expire.toISOString(),
     });
+    // FT4 : activités des établissements repérés pour ce métier (sans bloquer la réponse en cas d'échec)
+    let avertissementObs: string | undefined;
+    if (action === "recherche") {
+      const romeDemande = demande.params.filter(([k]) => k === "rome").map(([, v]) => v);
+      const items = (resultat as { items?: Record<string, unknown>[] })?.items;
+      if (Array.isArray(items) && items.length) {
+        const obs = items
+          .map((i) => ({
+            rome: String(i.rome ?? (romeDemande.length === 1 ? romeDemande[0] : "")),
+            siret: String(i.siret ?? ""),
+            naf: String(i.naf ?? ""),
+          }))
+          .filter((o) => o.rome && o.siret && o.naf);
+        const { error: errObs } = await admin.rpc("ft_noter_observations", { p: obs });
+        if (errObs) avertissementObs = `Activités non notées : ${errObs.message}`;
+      }
+    }
+
     // Ménage léger des entrées expirées (sans bloquer la réponse en cas d'échec)
     await admin.from("ft_cache").delete().lt("expire_le", maintenant.toISOString());
 
@@ -314,6 +334,7 @@ Deno.serve(async (req) => {
       donnees_du: maintenant.toISOString(),
       version: VERSION,
       avertissement_cache: errCache ? `Résultat non mis en cache : ${errCache.message}` : undefined,
+      avertissement_observations: avertissementObs,
       resultat,
     });
   } catch (e) {

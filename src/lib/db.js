@@ -136,21 +136,24 @@ export const TRANCHES_50 = ['21', '22', '31', '32', '41', '42', '51', '52', '53'
 export const MAX_ENTREPRISES = 6000;
 
 // Recherche d'entreprises. Le serveur renvoie 1 000 lignes au plus par appel : on lit par pages.
-// filtres : { communes: [codes INSEE] | null, section, division, taille: '' | '10' | '50', inconnus: bool, texte }
+// filtres : { communes: [codes INSEE] | null, nafs: [codes NAF précis] | null, divisions: [divisions] | null,
+//            section, division, taille: '' | '10' | '50', inconnus: bool, texte }
 export async function chercherEntreprises(f) {
   const requete = (debut) => {
     let q = supabase.from('entreprises').select(COLONNES_ENTREPRISE, debut === 0 ? { count: 'exact' } : undefined);
     if (f.communes) q = q.in('commune_insee', f.communes);
-    if (f.divisions) q = q.in('division', f.divisions.length ? f.divisions : ['--']);
+    // Métier (lot FT4) : activités précises observées (naf) et, en secours, divisions entières.
+    const condSecteur = f.nafs || f.divisions ? conditionSecteur(f.nafs || [], f.divisions || []) : null;
     if (f.division) q = q.eq('division', f.division);
     else if (f.section) q = q.eq('section', f.section);
     if (f.taille === '10') q = q.in('tranche_effectif', TRANCHES_10);
     else if (f.taille === '50') q = q.in('tranche_effectif', TRANCHES_50);
     else if (!f.inconnus) q = q.eq('lot', 1);
-    if (f.texte) {
-      const t = f.texte.replace(/[%_,()*]/g, ' ').trim();
-      if (t) q = q.or(`nom.ilike.%${t}%,raison_sociale.ilike.%${t}%`);
-    }
+    const t = f.texte ? f.texte.replace(/[%_,()*"]/g, ' ').trim() : '';
+    const condTexte = t ? `nom.ilike.%${t}%,raison_sociale.ilike.%${t}%` : null;
+    if (condSecteur && condTexte) q = q.or(`and(or(${condSecteur}),or(${condTexte}))`);
+    else if (condSecteur) q = q.or(condSecteur);
+    else if (condTexte) q = q.or(condTexte);
     return q.order('lot').order('tranche_effectif', { ascending: false, nullsFirst: false }).order('nom').range(debut, debut + 999);
   };
   const premiere = await requete(0);
@@ -162,6 +165,15 @@ export async function chercherEntreprises(f) {
     lignes.push(...page);
   }
   return { lignes: lignes.slice(0, MAX_ENTREPRISES), total };
+}
+
+// Condition PostgREST « activité précise OU division » (valeurs entre guillemets : les codes NAF contiennent un point).
+function conditionSecteur(nafs, divisions) {
+  const liste = (codes) => codes.map((c) => `"${String(c).replace(/[^0-9A-Z.]/g, '')}"`).join(',');
+  const parts = [];
+  if (nafs.length) parts.push(`naf.in.(${liste(nafs)})`);
+  if (divisions.length) parts.push(`division.in.(${liste(divisions)})`);
+  return parts.length ? parts.join(',') : 'division.eq.--';
 }
 
 // Nombre d'entreprises chargées, par lot (pour l'accueil de la page).
@@ -195,13 +207,17 @@ export async function entreprisesParSirets(sirets) {
 }
 
 // metierRomes : code BMO → [{ code, libelle }] ; metierDivisions : code BMO → Set(divisions NAF) ;
-// divisionMetiers : division NAF → Set(codes BMO). Rapprochement indicatif (FAP 2021 DARES, ROME 4.0 France Travail).
+// divisionMetiers : division NAF → Set(codes BMO) ; romeMetiers : code ROME → [codes BMO] ;
+// romeNafs : code ROME → [{ naf, nb }] (activités observées par La Bonne Boîte, script 14e, du plus au moins fréquent).
+// Rapprochement indicatif (FAP 2021 DARES, ROME 4.0 France Travail, La Bonne Boîte).
 export async function chargerLiensMetiers() {
   if (cacheLiens) return cacheLiens;
-  const [faps, romes, secteurs] = await Promise.all([
+  const [faps, romes, secteurs, observes] = await Promise.all([
     toutLire('fap_rome', 'fap_code, rome_code', 'fap_code'),
     toutLire('rome', 'code, libelle', 'code'),
-    toutLire('rome_naf', 'rome_code, division', 'rome_code')
+    toutLire('rome_naf', 'rome_code, division', 'rome_code'),
+    // Table du script 14e : absente tant que le script n'est pas collé (on garde alors les divisions).
+    toutLire('rome_naf_observe', 'rome_code, naf, nb_etab', 'rome_code').catch(() => [])
   ]);
   const libelle = new Map(romes.map((r) => [r.code, r.libelle]));
   const divisionsDeRome = new Map();
@@ -209,20 +225,115 @@ export async function chargerLiensMetiers() {
     if (!divisionsDeRome.has(s.rome_code)) divisionsDeRome.set(s.rome_code, new Set());
     divisionsDeRome.get(s.rome_code).add(s.division);
   }
+  const romeNafs = new Map();
+  for (const o of observes) {
+    if (!romeNafs.has(o.rome_code)) romeNafs.set(o.rome_code, []);
+    romeNafs.get(o.rome_code).push({ naf: o.naf, nb: o.nb_etab });
+  }
+  for (const l of romeNafs.values()) l.sort((a, b) => b.nb - a.nb || a.naf.localeCompare(b.naf));
   const metierRomes = new Map();
   const metierDivisions = new Map();
   const divisionMetiers = new Map();
+  const romeMetiers = new Map();
   for (const { fap_code: f, rome_code: r } of faps) {
     if (!metierRomes.has(f)) { metierRomes.set(f, []); metierDivisions.set(f, new Set()); }
     metierRomes.get(f).push({ code: r, libelle: libelle.get(r) || r });
+    if (!romeMetiers.has(r)) romeMetiers.set(r, []);
+    romeMetiers.get(r).push(f);
     for (const d of divisionsDeRome.get(r) || []) {
       metierDivisions.get(f).add(d);
       if (!divisionMetiers.has(d)) divisionMetiers.set(d, new Set());
       divisionMetiers.get(d).add(f);
     }
   }
-  cacheLiens = { metierRomes, metierDivisions, divisionMetiers, romeDivisions: divisionsDeRome };
+  cacheLiens = { metierRomes, metierDivisions, divisionMetiers, romeDivisions: divisionsDeRome, romeNafs, romeMetiers, romeLibelle: libelle };
   return cacheLiens;
+}
+
+// Lot FT4 : seuils pour retenir une activité observée.
+export const OBS_MIN_METIER = 5; // en dessous de 5 établissements repérés pour un métier ROME : divisions en secours
+export const OBS_MIN_ACTIVITE = 2; // une activité doit compter au moins 2 établissements…
+export const OBS_PART_ACTIVITE = 0.03; // … et au moins 3 % des établissements repérés pour ce métier
+
+// Activités retenues pour un code ROME : liste [{ naf, nb }] ou null si trop peu d'observations.
+export function activitesRetenues(liens, rome) {
+  const obs = liens?.romeNafs?.get(rome);
+  if (!obs) return null;
+  const total = obs.reduce((a, o) => a + o.nb, 0);
+  if (total < OBS_MIN_METIER) return null;
+  const seuil = Math.max(OBS_MIN_ACTIVITE, Math.ceil(total * OBS_PART_ACTIVITE));
+  return obs.filter((o) => o.nb >= seuil);
+}
+
+// Secteurs à chercher pour une liste de codes ROME.
+// Renvoie { nafs: Map(naf → { nb, romes: Set }), divisions: Map(division → Set(romes)), observes, secours, ignores }.
+// - Codes ROME observés : leurs activités retenues (naf).
+// - Si au moins un code est observé, les codes sans observation sont ignorés (aucun établissement repéré dans l'Aude) :
+//   sinon leur division entière ramènerait les activités voisines (ex. crèches dans « 88 »).
+// - Si aucun n'est observé (apprentissage pas encore fait) ou « elargir » : divisions entières (ancien rapprochement).
+export function secteursDeRomes(liens, romes, { elargir = false } = {}) {
+  const nafs = new Map();
+  const divisions = new Map();
+  const observes = [];
+  const sansObs = [];
+  for (const r of romes) {
+    const act = elargir ? null : activitesRetenues(liens, r);
+    if (act?.length) {
+      observes.push(r);
+      for (const { naf, nb } of act) {
+        const x = nafs.get(naf) || { nb: 0, romes: new Set() };
+        x.nb += nb; x.romes.add(r);
+        nafs.set(naf, x);
+      }
+    } else sansObs.push(r);
+  }
+  const secours = [];
+  const ignores = [];
+  for (const r of sansObs) {
+    const divs = liens?.romeDivisions.get(r);
+    if (observes.length) { ignores.push(r); continue; }
+    if (divs?.size) secours.push(r);
+    for (const d of divs || []) {
+      if (!divisions.has(d)) divisions.set(d, new Set());
+      divisions.get(d).add(r);
+    }
+  }
+  return { nafs, divisions, observes, secours, ignores };
+}
+
+// Métiers ROME (et BMO) qui recrutent dans une activité précise (fiche entreprise) : observés pour ce NAF,
+// sinon (métier pas encore observé) ceux dont la division correspond. Renvoie Set(codes BMO).
+export function metiersDeActivite(liens, naf, division) {
+  const res = new Set();
+  if (!liens) return res;
+  for (const [fap, romes] of liens.metierRomes) {
+    for (const { code } of romes) {
+      const act = activitesRetenues(liens, code);
+      if (act ? act.some((o) => o.naf === naf) : liens.romeDivisions.get(code)?.has(division)) { res.add(fap); break; }
+    }
+  }
+  return res;
+}
+
+// Statut de l'apprentissage des activités (lot FT4) : nombre de métiers ROME du BMO déjà observés.
+export function etatApprentissage(liens) {
+  const romes = new Set([...(liens?.metierRomes.values() || [])].flat().map((r) => r.code));
+  const observes = [...romes].filter((r) => liens.romeNafs.has(r)).length;
+  return { total: romes.size, observes, romes: [...romes].sort() };
+}
+
+// Relecture des activités observées après un apprentissage (vide le cache des liens).
+export function oublierLiensMetiers() { cacheLiens = null; }
+
+// Appellations du ROME 4.0 (fichier public data/rome/appellations.json, chargé à la première saisie d'un métier).
+let cacheAppellations = null;
+export function chargerAppellations() {
+  if (!cacheAppellations) {
+    cacheAppellations = import('../../data/rome/appellations.json')
+      .then((m) => (m.default || m).appellations.map(([ogr, rome, libelle]) => ({ ogr: String(ogr), rome, libelle })))
+      .catch((e) => { cacheAppellations = null; throw e; });
+  }
+  return cacheAppellations;
 }
 
 // ---------------------------------------------------------------- Coordonnées des entreprises (script 12, privé)
